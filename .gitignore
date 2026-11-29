@@ -1,0 +1,11 @@
+*.exe
+*.exe.old
+*.exe.download
+*.spec
+dist/
+build/
+__pycache__/
+maps/
+pubg_ruler.json
+pubg_ruler_error.log
+HANDOFF.md

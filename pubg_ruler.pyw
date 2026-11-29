@@ -30,7 +30,7 @@ if IS_WIN:
         try: ctypes.windll.user32.SetProcessDPIAware()
         except Exception: pass
 
-VERSION = "4.1.1"
+VERSION = "4.1.2"
 # อัปเดตอัตโนมัติ: ดึงจาก GitHub Releases ของ repo นี้ (ไฟล์ .exe + .sha256 สำหรับตรวจความถูกต้อง)
 UPDATE_REPO = "Cinnammonmio/pubg-map-ruler"
 UPDATE_ASSET = "PUBG_Map_Ruler.exe"

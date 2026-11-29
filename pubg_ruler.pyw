@@ -362,6 +362,8 @@ class App:
         root.protocol("WM_DELETE_WINDOW", self.quit)
         self.apply_top(); self.refresh_titles()
         root.after(0, self.apply_frame)
+        for ms in (500, 1500, 3000):  # บางครั้ง Windows เปิดหน้าต่างมาแบบย่อ -> คืนให้เอง
+            root.after(ms, self.ensure_visible)
         if IS_WIN:
             threading.Thread(target=self.hotkey_loop, daemon=True).start()
         root.after(50, self.poll)
@@ -1599,13 +1601,32 @@ class App:
         self.draw_hud()
 
     def restart(self):
-        """เปิดตัวใหม่ (ไฟล์ exe ที่อัปเดตแล้ว) แล้วปิดตัวเก่า"""
+        """เปิดตัวใหม่ (ไฟล์ exe ที่อัปเดตแล้ว) แล้วปิดตัวเก่า
+        exe แบบ onefile ของ PyInstaller รันอยู่ใน Windows job ที่ถูกปิดพร้อมตัวเก่า -> โปรเซสลูกธรรมดาจะโดนฆ่าตาม
+        จึงต้องแยกออกจาก job (CREATE_BREAKAWAY_FROM_JOB) หรือให้ WMI สร้างโปรเซสให้ (อยู่นอก job อยู่แล้ว)"""
+        cmd = [sys.executable] + sys.argv[1:]
         env = dict(os.environ); env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"  # ให้ตัวใหม่แตกไฟล์เองไม่ใช้ของตัวเก่า
+        ok, err = False, ""
         try:
-            subprocess.Popen([sys.executable], env=env, cwd=BASE, close_fds=True,
-                             creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
-        except Exception as ex:
-            return self.flash(f"เปิดตัวใหม่ไม่ได้: {ex} — ปิดแล้วเปิดโปรแกรมเองได้เลย")
+            # ห้ามใช้ DETACHED_PROCESS: หน้าต่างตัวใหม่จะขึ้นแบบย่อและเสียโหมดไร้ขอบ (ทดสอบแล้ว)
+            si = subprocess.STARTUPINFO(); si.dwFlags = 0x1; si.wShowWindow = 1  # STARTF_USESHOWWINDOW, SW_SHOWNORMAL
+            subprocess.Popen(cmd, env=env, cwd=BASE, close_fds=True, startupinfo=si,
+                             creationflags=0x00000200 | 0x01000000)  # NEW_PROCESS_GROUP | BREAKAWAY_FROM_JOB
+            ok = True
+        except OSError as ex:
+            err = str(ex)
+        if not ok and IS_WIN:
+            line = subprocess.list2cmdline(cmd).replace("'", "''"); cwd = BASE.replace("'", "''")
+            ps = ("$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments "
+                  "@{CommandLine='" + line + "'; CurrentDirectory='" + cwd + "'}; exit [int]$r.ReturnValue")
+            try:
+                r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+                                   creationflags=0x08000000, timeout=30)
+                ok = r.returncode == 0; err = err or f"WMI code {r.returncode}"
+            except Exception as ex:
+                err = f"{err} / {ex}"
+        if not ok:
+            return self.flash(f"เปิดตัวใหม่ไม่ได้ ({err}) — ปิดแล้วเปิดโปรแกรมเองได้เลย ตัวใหม่ติดตั้งไว้แล้ว")
         self.quit()
 
     def open_maps_dir(self):
@@ -1749,8 +1770,20 @@ class App:
     def set_admin(self, v):
         self.cfg["run_as_admin"] = bool(v); self.save()
 
+    def ensure_visible(self):
+        """ตอนเปิดโปรแกรม ถ้าหน้าต่างถูกย่อ (ไม่ใช่ผู้ใช้กดย่อเอง) หรือโหมดไร้ขอบไม่ติด -> คืนหน้าต่างแล้วตั้งใหม่"""
+        if self._restore_frameless: return  # ผู้ใช้กดย่อเอง
+        iconic = self.root.state() == "iconic"
+        if IS_WIN and not iconic:
+            try: iconic = bool(ctypes.windll.user32.IsIconic(ctypes.windll.user32.GetParent(self.root.winfo_id())))
+            except Exception: pass
+        lost = bool(self.cfg.get("frameless", True)) and IS_WIN and not self.root.overrideredirect()
+        if iconic or lost:
+            self.root.deiconify(); self.apply_frame()
+
     def apply_frame(self):
         fl = bool(self.cfg.get("frameless", True)) and IS_WIN
+        if self.root.state() == "iconic": self.root.deiconify()
         try: self.root.overrideredirect(fl)
         except tk.TclError: pass
         self.root.update_idletasks()

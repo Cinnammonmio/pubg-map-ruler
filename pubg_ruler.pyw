@@ -30,7 +30,7 @@ if IS_WIN:
         try: ctypes.windll.user32.SetProcessDPIAware()
         except Exception: pass
 
-VERSION = "4.1.2"
+VERSION = "4.2.0"
 # อัปเดตอัตโนมัติ: ดึงจาก GitHub Releases ของ repo นี้ (ไฟล์ .exe + .sha256 สำหรับตรวจความถูกต้อง)
 UPDATE_REPO = "Cinnammonmio/pubg-map-ruler"
 UPDATE_ASSET = "PUBG_Map_Ruler.exe"
@@ -328,6 +328,7 @@ class App:
         self._auto_fit = True  # พอดีจอเองเมื่อย่อ/ขยายหน้าต่าง จนกว่าผู้ใช้จะซูม/เลื่อนเอง
         self._rid = self._hq_id = None; self._fast = False
         self._hits = []; self._hover = None; self._flash = None; self._max_geom = None
+        self._mouse = None  # ตำแหน่งเมาส์บน canvas (ใช้วาดเส้นบินตัวอย่าง)
         self._restore_frameless = False; self._tb_bottom = 60
         self.q = queue.Queue(); self.hk_tid = None; self.hk_bad = []; self._load_token = None
         self._listening = None
@@ -355,7 +356,7 @@ class App:
         c.bind("<ButtonPress-2>", self.on_mouse_btn)
         c.bind("<ButtonPress-3>", self.on_mouse_btn)
         c.bind("<Motion>", self.on_motion)
-        c.bind("<Leave>", lambda e: self.set_hover(None))
+        c.bind("<Leave>", self.on_leave)
         root.bind_all("<MouseWheel>", self.on_wheel)
         root.bind("<KeyPress>", self.on_key)
         root.bind("<Map>", self.on_map)
@@ -579,6 +580,7 @@ class App:
             dx, dy = e.x - self._last[0], e.y - self._last[1]; self._last = (e.x, e.y)
             self.tx += dx; self.ty += dy
             self.cv.move("map", dx, dy); self.cv.move("world", dx, dy)  # เลื่อนภาพเดิมทันที แล้วค่อยวาดใหม่
+            self._mouse = (e.x, e.y); self.draw_preview()
             self.request_render(fast=True, delay=40)
 
     def on_up(self, e):
@@ -598,7 +600,35 @@ class App:
         h = self.hit(e.x, e.y)
         cur = {"move": "fleur", "resize": "size_nw_se", "card": "arrow", None: "crosshair"}.get(h, "hand2")
         if self.cv.cget("cursor") != cur: self.cv.config(cursor=cur)
+        self._mouse = None if h else (e.x, e.y)
+        self.draw_preview()
         self.set_hover(h)
+
+    def on_leave(self, e):
+        self._mouse = None; self.draw_preview(); self.set_hover(None)
+
+    def draw_preview(self):
+        """เส้นบินตัวอย่าง: คลิกจุดแรกแล้ว เส้นจะตามเมาส์จนกว่าจะคลิกจุดที่ 2"""
+        c = self.cv; c.delete("preview")
+        if not (self.mode == "plane" and len(self.plane) == 1 and self._mouse): return
+        k, s = self.k, self.s
+        ax, ay = self.plane[0][0] * s + self.tx, self.plane[0][1] * s + self.ty
+        mx, my = self._mouse
+        L = math.hypot(mx - ax, my - ay)
+        if L < 4 * k: return
+        ux, uy = (mx - ax) / L, (my - ay) / L; ext = (c.winfo_width() + c.winfo_height()) * 2
+        tg = "preview"
+        c.create_line(ax - ux * ext, ay - uy * ext, ax + ux * ext, ay + uy * ext,
+                      fill=SKY, width=1.2 * k, dash=(4, 8), tags=tg)
+        c.create_line(ax, ay, mx, my, fill="#06141b", width=5 * k, tags=tg)
+        c.create_line(ax, ay, mx, my, fill=SKY, width=2.5 * k, dash=(14, 8), arrow="last",
+                      arrowshape=(16 * k, 20 * k, 7 * k), tags=tg)
+        r = 6 * k
+        c.create_oval(mx - r, my - r, mx + r, my + r, outline=SKY, width=2 * k, tags=tg)
+        b = self.bearing((ax, ay), (mx, my))
+        txt = f"ทิศ {b:.0f}°" + (f" · {fmt(L / s * self.mpp)}" if self.mpp else "")
+        self._pill(mx + 16 * k, my + 18 * k, txt, "#06212e", SKY, F(9, True), tg, anchor="nw", padx=6, pady=2)
+        if c.find_withtag("hud"): c.tag_lower(tg, "hud")
 
     def set_hover(self, h):
         if h != self._hover:
@@ -816,6 +846,7 @@ class App:
         self.cv.delete("all")
         self._draw_map(fast)
         self._draw_world()
+        self.draw_preview()
         self.draw_hud()
 
     def _draw_map(self, fast):

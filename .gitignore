@@ -10,3 +10,5 @@ pubg_ruler.json
 pubg_ruler_error.log
 HANDOFF.md
 analyze_result.json
+zone_stats.json
+tools/zone_data/

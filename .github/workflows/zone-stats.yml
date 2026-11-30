@@ -1,0 +1,80 @@
+# เก็บสถิติวงจากแมตช์จริง (PUBG Developer API) แล้วอัปโหลด zone_stats.json ขึ้น release tag "zone-stats"
+# ต้องตั้ง secret PUBG_API_KEY ก่อน (Settings > Secrets and variables > Actions) — ถ้ายังไม่ตั้ง จะข้ามแบบไม่ error
+# API เก็บแมตช์ย้อนหลังแค่ 14 วัน และ cache ของ Actions หมดอายุถ้าไม่ได้ใช้ 7 วัน จึงรันสัปดาห์ละ 2 ครั้ง
+name: Zone stats
+
+on:
+  schedule:
+    - cron: "23 4 * * 1,4"
+  workflow_dispatch:
+    inputs:
+      max_matches:
+        description: "จำนวนแมตช์ใหม่สูงสุดต่อรอบ"
+        default: "300"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zone-stats
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check API key
+        id: key
+        env:
+          PUBG_API_KEY: ${{ secrets.PUBG_API_KEY }}
+        run: |
+          if [ -z "$PUBG_API_KEY" ]; then
+            echo "::warning::ยังไม่ได้ตั้ง secret PUBG_API_KEY — ข้ามรอบนี้"
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      # ข้อมูลที่เก็บสะสม (ลำดับวงต่อแมตช์) อยู่ใน cache ของ Actions — ไม่เผยแพร่ข้อมูลดิบ (เงื่อนไข PUBG API)
+      - name: Restore collected data
+        if: steps.key.outputs.ok == '1'
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/zone_data
+          key: zone-data-${{ github.run_id }}
+          restore-keys: zone-data-
+
+      - name: Collect zones
+        if: steps.key.outputs.ok == '1'
+        env:
+          PUBG_API_KEY: ${{ secrets.PUBG_API_KEY }}
+        run: |
+          mkdir -p tools/zone_data
+          python tools/collect_zones.py --data-dir tools/zone_data --out zone_stats.json \
+            --max-matches "${{ github.event.inputs.max_matches || '300' }}"
+
+      - name: Save collected data
+        if: always() && steps.key.outputs.ok == '1' && hashFiles('tools/zone_data/zones.jsonl.gz') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: tools/zone_data
+          key: zone-data-${{ github.run_id }}
+
+      # release แยก (prerelease) ไม่ใช่ตัวโปรแกรม — ไม่กระทบลิงก์ releases/latest และการอัปเดตอัตโนมัติ
+      - name: Publish zone_stats.json
+        if: steps.key.outputs.ok == '1' && hashFiles('zone_stats.json') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view zone-stats >/dev/null 2>&1; then
+            gh release create zone-stats --prerelease --latest=false --title "Zone stats (data)" \
+              --notes "สถิติวงจากแมตช์จริง สำหรับใช้ในโปรแกรม PUBG Map Ruler (สร้างอัตโนมัติ) — PUBG, PLAYERUNKNOWN'S BATTLEGROUNDS and all related logos are trademarks of PUBG Corporation or its affiliates."
+          fi
+          gh release upload zone-stats zone_stats.json --clobber

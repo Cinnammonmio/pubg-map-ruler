@@ -30,7 +30,7 @@ if IS_WIN:
         try: ctypes.windll.user32.SetProcessDPIAware()
         except Exception: pass
 
-VERSION = "4.5.0"
+VERSION = "4.5.1"
 # อัปเดตอัตโนมัติ: ดึงจาก GitHub Releases ของ repo นี้ (ไฟล์ .exe + .sha256 สำหรับตรวจความถูกต้อง)
 UPDATE_REPO = "Cinnammonmio/pubg-map-ruler"
 UPDATE_ASSET = "PUBG_Map_Ruler.exe"
@@ -281,6 +281,8 @@ EN = {
     "สถิติวง: {0} แมพ · {1} แมตช์ · ข้อมูลถึง {2}": "Zone stats: {0} maps · {1} matches · data up to {2}",
     "สถิติวง: ยังไม่มีข้อมูลแมพ {0}": "Zone stats: no data for {0} yet",
     "วงสุดท้ายแล้ว (ตามสถิติ)": "This is the last circle (per stats)",
+    "วงสุดท้าย — หดเป็นจุด": "Final circle — shrinks to a point",
+    "วงสุดท้ายแล้ว — จะหดเป็นจุดในวงนี้ (ตามสถิติ)": "Final circle — it shrinks to a point inside this one (per stats)",
 }
 
 
@@ -1633,7 +1635,8 @@ class App:
         ahead = min(3, max(1, int(self.cfg.get("zone_ahead", 1))))
         ms = self.zone_stats_map(); radii, phase, src, last = [], None, "default", False
         if ms and self.mpp:
-            ph = [q for q in ms.get("phases", []) if q.get("radius_m", {}).get("median")]
+            # เฟสสุดท้ายที่วงหดเป็นจุด (รัศมี ~0) ไม่นับเป็น "วงถัดไป"
+            ph = [q for q in ms.get("phases", []) if q.get("radius_m", {}).get("median", 0) >= 10]
             if ph:
                 Rm = R * self.mpp
                 i = min(range(len(ph)), key=lambda j: abs(math.log(ph[j]["radius_m"]["median"] / Rm)))
@@ -1646,6 +1649,10 @@ class App:
                             radii.append(q["radius_m"]["median"] / self.mpp)
                     radii = [r for r in radii if r < R]
                     if radii: src = "stats"
+        if last:  # ตามสถิติ วงนี้คือวงสุดท้าย ต่อไปหดเป็นจุด -> ไม่ทำนายวงถัดไป
+            return {"cur": cur, "prev": prev if measured else None, "ratio": 0.0, "measured": measured, "rn": 0.0,
+                    "a": R, "radii": [], "src": "final", "phase": phase, "last": True, "shift": None, "toward": None,
+                    "matches": ms.get("matches") if ms else 0, "analytic": False}
         if src != "stats":
             ratio = R / prev[2] if measured else float(self.cfg.get("zone_ratio", 0.6))
             ratio = min(max(ratio, 0.1), 0.95)
@@ -1663,6 +1670,8 @@ class App:
         if np is None or not self.cfg.get("zone_heat", True):
             self._zheat = None; return None
         al = float(self.cfg.get("zone_alpha", 0.5))
+        if zc and not zc["radii"]:
+            self._zheat = None; return None
         if zc:
             tw = tuple(round(v, 1) for v in zc["toward"]) if zc["toward"] else None
             key = ("zone", tuple(round(v, 2) for v in zc["cur"]), tuple(round(r, 2) for r in zc["radii"]),
@@ -1938,7 +1947,8 @@ class App:
             c.create_line(gx, gy - 6 * k, gx, gy + 6 * k, fill="#ffd166", width=1.5 * k, tags=tg)
             oval(R, outline="#0d1014", width=5 * k); oval(R, outline="white", width=2.5 * k)
             nr = fmt(rn * self.mpp) if self.mpp else f"{rn:.0f} px"
-            self._pill(gx, gy + R * s, T("วงถัดไป ~{0}").format(nr), "#0d2414", "#c8f7d5", F(9, True), tg)
+            self._pill(gx, gy + R * s, T("วงถัดไป ~{0}").format(nr) if zc["radii"] else T("วงสุดท้าย — หดเป็นจุด"),
+                       "#0d2414", "#c8f7d5", F(9, True), tg)
             if len(zc["radii"]) > 1:  # วงสุดท้ายที่คาด (ขนาดตัวอย่าง วางไว้ที่จุดกลางวงขาว)
                 oval(zc["radii"][-1], outline="#c8f7d5", width=1 * k, dash=(2, 4))
             if sure > 0 and sure * s > 30 * k:
@@ -2066,7 +2076,9 @@ class App:
             yy = c.bbox(items[-1])[3]
             cx, cy, R = zc["cur"]; mp = self.mpp
             L = lambda v: fmt(v * mp) if mp else f"{v:.0f} px"
-            if zc["src"] == "stats":
+            if zc["src"] == "final":
+                nxt = T("วงสุดท้ายแล้ว — จะหดเป็นจุดในวงนี้ (ตามสถิติ)")
+            elif zc["src"] == "stats":
                 nxt = T("วงถัดไป ~{0} (สถิติ {1} แมตช์ · เฟส {2}→{3})").format(L(zc["rn"]), zc["matches"], zc["phase"], zc["phase"] + 1)
             elif zc["measured"]:
                 nxt = T("วงถัดไป ~{0} (ย่อ ×{1:.2f} วัดจาก 2 วง)").format(L(zc["rn"]), zc["ratio"])
@@ -2082,13 +2094,14 @@ class App:
             who = (T("จุดล่าสุด"), self.pts[-1]) if self.pts else ((T("จุดโดด"), self.target) if self.target else None)
             if who:
                 d = math.hypot(who[1][0] - cx, who[1][1] - cy)
+            if who and zc["radii"]:
                 pr = self.zheat_at(*who[1]) if (self._zheat and self._zheat[4] == "zone") else None
                 if pr is None: pr = zone_prob(d, zc["a"], zc["rn"])
                 lines.append((T("{0}: โอกาสอยู่ในวงถัดไป {1:.0f}%").format(who[0], pr * 100), ACCENT))
+            if who:
                 lines.append(((T("ห่างขอบวงขาว {0} (อยู่ในวง)") if d <= R else T("อยู่นอกวงขาว {0}")).format(L(abs(R - d))),
                               TEXT if d <= R else WARN))
-            if zc["last"]: lines.append((T("วงสุดท้ายแล้ว (ตามสถิติ)"), WARN))
-            if not zc["measured"] and zc["src"] != "stats":
+            if not zc["measured"] and zc["src"] not in ("stats", "final"):
                 lines.append((T("วาดวงฟ้า (วงเดิม) เพิ่ม = วัดอัตราย่อจริง"), MUTED))
             lines.append((T("Esc = ล้างวงโซน"), MUTED))
             for text, col in lines:

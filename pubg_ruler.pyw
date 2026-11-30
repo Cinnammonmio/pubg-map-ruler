@@ -30,7 +30,7 @@ if IS_WIN:
         try: ctypes.windll.user32.SetProcessDPIAware()
         except Exception: pass
 
-VERSION = "4.3.0"
+VERSION = "4.4.0"
 # อัปเดตอัตโนมัติ: ดึงจาก GitHub Releases ของ repo นี้ (ไฟล์ .exe + .sha256 สำหรับตรวจความถูกต้อง)
 UPDATE_REPO = "Cinnammonmio/pubg-map-ruler"
 UPDATE_ASSET = "PUBG_Map_Ruler.exe"
@@ -239,6 +239,27 @@ EN = {
     "ซ่อน/แสดงโปรแกรม": "Hide/show app",
     "ล้างจุด": "Clear points",
     "เริ่มวาดเส้นเครื่องบิน": "Start drawing flight path",
+    "วาดวงโซน": "Draw zone circle",
+    "โซน": "Zone",
+    "วาดวงโซน 3 จุดบนขอบวง ({0})": "Draw zone: 3 points on the circle edge ({0})",
+    "วงโซน: คลิกจุดที่ {0}/3 บนขอบวงขาว  ·  วาดอีกวง (วงฟ้า) เพื่อวัดอัตราย่อจริง": "Zone: click point {0}/3 on the white circle edge  ·  draw another (blue) circle to measure the real shrink ratio",
+    "3 จุดเกือบเป็นเส้นตรง — คลิกให้ห่างกันรอบขอบวง": "The 3 points are almost in a line — spread them around the circle edge",
+    "วงโซน": "Zone",
+    "วงขาว รัศมี {0}": "White circle radius {0}",
+    "วงถัดไป ~{0} (ย่อ ×{1:.2f} วัดจาก 2 วง)": "Next circle ~{0} (×{1:.2f}, measured from 2 circles)",
+    "วงถัดไป ~{0} (ย่อ ×{1:.2f} ค่าตั้งต้น)": "Next circle ~{0} (×{1:.2f}, default)",
+    "วงเขียวทึบ = อยู่ในวงถัดไปแน่นอน": "Solid green = surely inside the next circle",
+    "เส้นประเขียว = โอกาสอยู่ในวงถัดไป": "Green dashed rings = chance to be inside the next circle",
+    "{0}: โอกาสอยู่ในวงถัดไป {1:.0f}%": "{0}: {1:.0f}% chance to be inside the next circle",
+    "จุดล่าสุด": "Last point",
+    "ห่างขอบวงขาว {0} (อยู่ในวง)": "{0} inside the white circle edge",
+    "อยู่นอกวงขาว {0}": "{0} outside the white circle",
+    "วาดวงฟ้า (วงเดิม) เพิ่ม = วัดอัตราย่อจริง": "Also draw the blue (old) circle = measure the real shrink ratio",
+    "วงถัดไป ~{0}": "Next ~{0}",
+    "ปลอดภัยแน่นอน": "Surely safe",
+    "อัตราย่อวงถัดไป": "Next circle shrink ratio",
+    "ขนาดวงถัดไป = วงขาว × ค่านี้ (ใช้เมื่อวาดวงเดียว) · ถ้าวาดวงฟ้าเดิมด้วย จะใช้อัตราที่วัดได้แทน\nสมมติว่าศูนย์กลางวงถัดไปสุ่มได้ทุกที่ที่วงยังอยู่ในวงขาวทั้งวง (ยังไม่คิดเรื่องน้ำ)": "Next circle size = white circle × this (when only one circle is drawn) · if you also draw the old blue circle, the measured ratio is used instead\nAssumes the next center can be anywhere that keeps the whole circle inside the white one (water not considered)",
+    "Esc = ล้างวงโซน": "Esc = clear zone",
 }
 
 
@@ -302,7 +323,7 @@ VK.update({"Esc": 0x1B, "Space": 0x20, "Tab": 0x09, "Enter": 0x0D, "Left": 0x25,
            "/": 0xBF, "\\": 0xDC, "NumAdd": 0x6B, "NumSub": 0x6D, "NumMul": 0x6A, "NumDiv": 0x6F, "NumDot": 0x6E})
 VK_REV = {v: k for k, v in VK.items()}
 # ปุ่มในโปรแกรม (ทำงานเมื่อหน้าต่างโปรแกรมโฟกัสอยู่) — เปลี่ยนได้ทั้งหมด
-KEY_ACTIONS = {"mode_path": ("โหมดหลายจุด", "1"), "mode_two": ("โหมด 2 จุด", "2"), "mode_plane": ("วาดเส้นบิน", "3"),
+KEY_ACTIONS = {"mode_path": ("โหมดหลายจุด", "1"), "mode_two": ("โหมด 2 จุด", "2"), "mode_plane": ("วาดเส้นบิน", "3"), "mode_zone": ("วาดวงโซน", "4"),
                "cal": ("ปรับสเกล", "C"), "grid": ("เปิด/ปิดกริด", "G"), "settings": ("ตั้งค่า", "S"),
                "fit": ("พอดีจอ", "F"), "undo": ("ย้อน", "Ctrl+Z"), "escape": ("ยกเลิก / ล้างจุด", "Esc"),
                "zoom_in": ("ซูมเข้า", "="), "zoom_out": ("ซูมออก", "-"),
@@ -352,6 +373,45 @@ def load_cfg():
 
 def fmt(m):
     return T("{0:.2f} กม.").format(m/1000) if m >= 1000 else T("{0} ม.").format(round(m))
+
+
+def circumcircle(a, b, c):
+    """วงกลมที่ผ่าน 3 จุด -> (cx, cy, r) หรือ None ถ้าเกือบเป็นเส้นตรง"""
+    (ax, ay), (bx, by), (cx, cy) = a, b, c
+    d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by))
+    if abs(d) < 1e-9: return None
+    a2, b2, c2 = ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy
+    ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d
+    uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d
+    return ux, uy, math.hypot(ax - ux, ay - uy)
+
+
+def circle_overlap(r1, r2, d):
+    """พื้นที่ที่วงกลม 2 วงซ้อนกัน"""
+    if d >= r1 + r2: return 0.0
+    if d <= abs(r1 - r2): return math.pi * min(r1, r2) ** 2
+    cl = lambda v: max(-1.0, min(1.0, v))
+    a1 = r1 * r1 * math.acos(cl((d * d + r1 * r1 - r2 * r2) / (2 * d * r1)))
+    a2 = r2 * r2 * math.acos(cl((d * d + r2 * r2 - r1 * r1) / (2 * d * r2)))
+    k = (-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2)
+    return a1 + a2 - 0.5 * math.sqrt(max(0.0, k))
+
+
+def zone_prob(d, a, rn):
+    """โอกาสที่จุดห่างศูนย์กลางวงขาว d จะอยู่ในวงถัดไป (รัศมี rn)
+    เมื่อศูนย์กลางวงถัดไปสุ่มได้เท่าๆ กันในวงรัศมี a = รัศมีวงขาว - rn (วงถัดไปต้องอยู่ในวงขาวทั้งวง)"""
+    if a <= 1e-9: return 1.0 if d <= rn else 0.0
+    return min(1.0, circle_overlap(a, rn, d) / (math.pi * a * a))
+
+
+def zone_contour(q, a, rn):
+    """ระยะจากศูนย์กลางวงขาวที่โอกาสเท่ากับ q (โอกาสลดลงเมื่อไกลออกไป)"""
+    lo, hi = 0.0, a + rn
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        if zone_prob(mid, a, rn) >= q: lo = mid
+        else: hi = mid
+    return lo
 
 
 def build_pyr(im):
@@ -786,6 +846,10 @@ class App:
         self.s, self.tx, self.ty = 1.0, 0.0, 0.0
         self.pts, self.cal_pts, self.plane = [], [], []
         self.target = None  # จุดโดด (Ctrl+คลิกขวา) แยกจากจุดวัดระยะ
+        self.zones, self.zone_pts = [], []  # วงโซนที่วาด (cx, cy, r) สูงสุด 2 วง / จุดที่กำลังคลิก
+        self.cfg.setdefault("zone_ratio", 0.6)
+        self.zone_ratio_var = tk.StringVar(value=f"{self.cfg['zone_ratio']:g}")
+        self.zone_ratio_var.trace_add("write", lambda *a: self._on_zone_ratio())
         self.cal_mode = False; self.grid = True; self.source = "blank"; self.cal_guess = False
         self.scale_src = None          # ที่มาของสเกล: full / match / grid / calib / guess
         self.overlay = None            # ภาพจับจอที่รู้ตำแหน่งบนแมพแล้ว (สำหรับซ้อนบนแมพเต็ม)
@@ -880,6 +944,8 @@ class App:
     def set_mode(self, m):
         if m == "plane":
             self.plane = []; self.mode = "plane"
+        elif m == "zone":
+            self.zone_pts = []; self.mode = "zone"
         else:
             self.mode = self.prev_mode = m; self.cfg["mode"] = m
             if m == "two" and len(self.pts) > 2: self.pts = self.pts[-2:]
@@ -890,12 +956,16 @@ class App:
             self.cal_mode = False; self.cal_pts = []; self.update()
         elif self.mode == "plane":
             self.clear_plane()
+        elif self.mode == "zone":
+            self.zone_pts = []; self.mode = self.prev_mode; self.update()
         elif self.panel_open:
             self.toggle_settings(False)
-        elif self.pts or not self.target:
+        elif self.pts or not (self.target or self.zones):
             self.clear()
-        else:
+        elif self.target:
             self.target = None; self.update()
+        else:
+            self.zones = []; self.update()
 
     # ---------- map sources ----------
     def km(self):
@@ -977,8 +1047,8 @@ class App:
 
     # ---------- view ----------
     def reset_view(self):
-        self.pts = []; self.plane = []; self.target = None
-        if self.mode == "plane": self.mode = self.prev_mode
+        self.pts = []; self.plane = []; self.target = None; self.zones = []; self.zone_pts = []
+        if self.mode in ("plane", "zone"): self.mode = self.prev_mode
         self.fit()
 
     def fit(self):
@@ -1086,6 +1156,7 @@ class App:
     def draw_preview(self):
         """เส้นบินตัวอย่าง: คลิกจุดแรกแล้ว เส้นจะตามเมาส์จนกว่าจะคลิกจุดที่ 2"""
         c = self.cv; c.delete("preview")
+        if self.mode == "zone" and self.zone_pts and self._mouse: return self._preview_zone()
         if not (self.mode == "plane" and len(self.plane) == 1 and self._mouse): return
         k, s = self.k, self.s
         ax, ay = self.plane[0][0] * s + self.tx, self.plane[0][1] * s + self.ty
@@ -1104,6 +1175,21 @@ class App:
         b = self.bearing((ax, ay), (mx, my))
         txt = T("ทิศ {0:.0f}°").format(b) + (f" · {fmt(L / s * self.mpp)}" if self.mpp else "")
         self._pill(mx + 16 * k, my + 18 * k, txt, "#06212e", SKY, F(9, True), tg, anchor="nw", padx=6, pady=2)
+        if c.find_withtag("hud"): c.tag_lower(tg, "hud")
+
+    def _preview_zone(self):
+        """วงโซนตัวอย่าง: ผ่านจุดที่คลิกแล้ว + ตำแหน่งเมาส์"""
+        c = self.cv; k, s = self.k, self.s; tg = "preview"
+        mx, my = self._mouse
+        P = self.zone_pts + [((mx - self.tx) / s, (my - self.ty) / s)]
+        if len(P) == 3:
+            cc = circumcircle(*P)
+            if cc and cc[2] < 3 * max(self.W, self.H):
+                x, y, r = cc[0] * s + self.tx, cc[1] * s + self.ty, cc[2] * s
+                c.create_oval(x - r, y - r, x + r, y + r, outline="white", width=2 * k, dash=(8, 6), tags=tg)
+        else:
+            (ax, ay) = P[0]
+            c.create_line(ax * s + self.tx, ay * s + self.ty, mx, my, fill="white", width=1.5 * k, dash=(4, 6), tags=tg)
         if c.find_withtag("hud"): c.tag_lower(tg, "hud")
 
     def set_hover(self, h):
@@ -1195,7 +1281,11 @@ class App:
         return bool(ov and self.source == "full" and self.img is not None and ov["map"] == self.map_name)
 
     def _annots(self, f):
-        return ([f(p) for p in self.pts], [f(p) for p in self.plane], f(self.target) if self.target else None)
+        def fz(z):
+            c0 = f((z[0], z[1])); c1 = f((z[0] + z[2], z[1]))
+            return (c0[0], c0[1], math.hypot(c1[0] - c0[0], c1[1] - c0[1]))
+        return ([f(p) for p in self.pts], [f(p) for p in self.plane], f(self.target) if self.target else None,
+                [fz(z) for z in self.zones])
 
     def show_on_full(self):
         """ภาพจับจอ -> ภาพแมพเต็ม (คมกว่า) ซ้อนภาพจับไว้ตรงตำแหน่งจริง พร้อมย้ายจุด/เส้นบินที่วัดไว้ไปด้วย"""
@@ -1215,8 +1305,9 @@ class App:
         if not c or self.source != "full": return
         fpm = self.W / (self.km() * 1000)
         f = lambda p: (p[0] * fpm, p[1] * fpm)
-        pts, plane, target = c["a"]
+        pts, plane, target, zones = c["a"]
         self.pts = [f(p) for p in pts]; self.plane = [f(p) for p in plane]; self.target = f(target) if target else None
+        self.zones = [(z[0] * fpm, z[1] * fpm, z[2] * fpm) for z in zones]
         vx0, vy0 = [max(0.0, v * fpm) for v in c["view"][:2]]
         vx1, vy1 = min(self.W, c["view"][2] * fpm), min(self.H, c["view"][3] * fpm)
         if vx1 - vx0 > 10 and vy1 - vy0 > 10:
@@ -1237,7 +1328,7 @@ class App:
             a = self._annots(lambda p: p)
         self.set_image(ov["img"], "capture")
         self.mpp = ov["mpp"]; self.cal_guess = False; self.cal_mode = False; self.scale_src = "match"
-        self.pts, self.plane, self.target = list(a[0]), list(a[1]), a[2]
+        self.pts, self.plane, self.target, self.zones = list(a[0]), list(a[1]), a[2], list(a[3])
         self.update()
 
     def toggle_overlay(self):
@@ -1301,7 +1392,7 @@ class App:
         act = next((a for a, s in self.cfg["keys"].items() if s == spec), None)
         cx, cy = self.cv.winfo_width() / 2, self.cv.winfo_height() / 2
         {"mode_path": lambda: self.set_mode("path"), "mode_two": lambda: self.set_mode("two"),
-         "mode_plane": lambda: self.set_mode("plane"), "cal": self.toggle_cal,
+         "mode_plane": lambda: self.set_mode("plane"), "mode_zone": lambda: self.set_mode("zone"), "cal": self.toggle_cal,
          "grid": lambda: self.set_grid(not self.grid), "settings": self.toggle_settings, "fit": self.fit,
          "undo": self.undo, "escape": self.on_escape, "zoom_in": lambda: self.zoom_at(cx, cy, 1.3),
          "zoom_out": lambda: self.zoom_at(cx, cy, 1 / 1.3), "full_map": self.back_to_full}.get(act, lambda: None)()
@@ -1324,6 +1415,14 @@ class App:
             self.plane.append((x, y))
             if len(self.plane) == 2:
                 self.mode = self.prev_mode
+        elif self.mode == "zone":
+            self.zone_pts.append((x, y))
+            if len(self.zone_pts) == 3:
+                cc = circumcircle(*self.zone_pts); self.zone_pts = []; self.mode = self.prev_mode
+                if cc is None or cc[2] > 3 * max(self.W, self.H):
+                    self.flash(T("3 จุดเกือบเป็นเส้นตรง — คลิกให้ห่างกันรอบขอบวง"))
+                else:
+                    self.zones = (self.zones + [cc])[-2:]
         elif self.mpp:
             if self.mode == "two" and len(self.pts) >= 2: self.pts = []
             self.pts.append((x, y))
@@ -1344,6 +1443,7 @@ class App:
     def undo(self):
         if self.cal_mode and self.cal_pts: self.cal_pts.pop()
         elif self.mode == "plane" and self.plane: self.plane.pop()
+        elif self.mode == "zone" and self.zone_pts: self.zone_pts.pop()
         elif self.pts: self.pts.pop()
         self.update()
 
@@ -1419,6 +1519,24 @@ class App:
         return {"foot": (fx, fy), "jump": (jx, jy), "perp": perp, "back": back, "D": D,
                 "glide": math.hypot(px - jx, py - jy) * self.mpp, "dive": jp["dive"],
                 "speed": jp["speed"], "gspeed": jp["glide_speed"], "gmax": jp["glide"]}
+
+    def _on_zone_ratio(self):
+        try: v = float(self.zone_ratio_var.get())
+        except ValueError: return
+        if 0.1 <= v <= 0.95:
+            self.cfg["zone_ratio"] = v; self.save(); self.render()
+
+    def zone_calc(self):
+        """วงขาว (วงเล็กสุดที่วาด) + วงฟ้าเดิม (ถ้ามี) -> ขนาดวงถัดไป และพื้นที่ที่ศูนย์กลางวงถัดไปจะอยู่"""
+        if not self.zones: return None
+        cur = min(self.zones, key=lambda z: z[2])
+        prev = max(self.zones, key=lambda z: z[2]) if len(self.zones) == 2 else None
+        measured = prev is not None and prev[2] > cur[2] * 1.05
+        ratio = cur[2] / prev[2] if measured else float(self.cfg.get("zone_ratio", 0.6))
+        ratio = min(max(ratio, 0.1), 0.95)
+        rn = cur[2] * ratio
+        return {"cur": cur, "prev": prev if measured else None, "ratio": ratio, "measured": measured,
+                "rn": rn, "a": cur[2] - rn}
 
     def plane_foot(self, p):
         """จุดบนเส้นบินที่ใกล้ p ที่สุด + ระยะตั้งฉาก (ม.)"""
@@ -1577,6 +1695,35 @@ class App:
                 c.create_line(*pa, *pb, fill=SKY, width=2.5 * k, dash=(14, 8), tags=tg)
                 c.create_line(X(bx) - ux * 40 * k, Y(by) - uy * 40 * k, X(bx), Y(by),
                               fill=SKY, width=4 * k, arrow="last", arrowshape=(16 * k, 20 * k, 7 * k), tags=tg)
+        # วงโซน + คาดการณ์วงถัดไป
+        zc = self.zone_calc()
+        if zc:
+            cx, cy, R = zc["cur"]; gx, gy = X(cx), Y(cy); a, rn = zc["a"], zc["rn"]
+            oval = lambda r, **kw: c.create_oval(gx - r * s, gy - r * s, gx + r * s, gy + r * s, tags=tg, **kw)
+            if zc["prev"]:
+                px_, py_, pr = zc["prev"]
+                c.create_oval(X(px_) - pr * s, Y(py_) - pr * s, X(px_) + pr * s, Y(py_) + pr * s,
+                              outline="#3d7bff", width=2.5 * k, tags=tg)
+            sure = rn - a  # พื้นที่ที่อยู่ในวงถัดไปแน่นอน (มีเมื่อวงถัดไปใหญ่กว่าครึ่งวงขาว)
+            if sure > 0:
+                oval(sure, outline="#7fe0a0", fill="#7fe0a0", stipple="gray25", width=2 * k)
+            ang = math.radians(40)
+            for q, col in ((0.2, "#5f9c74"), (0.5, "#8fd3a4"), (0.9, "#c8f7d5")):
+                d = zone_contour(q, a, rn)
+                if d <= max(sure, 0) + 1e-6 or d * s < 6 * k: continue
+                oval(d, outline=col, width=1.5 * k, dash=(5, 4))
+                self._pill(gx + d * s * math.cos(ang), gy - d * s * math.sin(ang), f"{q * 100:.0f}%", "#0d2414", col,
+                           F(8, True), tg, padx=5, pady=1)
+            c.create_line(gx - 6 * k, gy, gx + 6 * k, gy, fill="#ffd166", width=1.5 * k, tags=tg)
+            c.create_line(gx, gy - 6 * k, gx, gy + 6 * k, fill="#ffd166", width=1.5 * k, tags=tg)
+            oval(R, outline="#0d1014", width=5 * k); oval(R, outline="white", width=2.5 * k)
+            nr = fmt(rn * self.mpp) if self.mpp else f"{rn:.0f} px"
+            self._pill(gx, gy + R * s, T("วงถัดไป ~{0}").format(nr), "#0d2414", "#c8f7d5", F(9, True), tg)
+            if sure > 0 and sure * s > 30 * k:
+                self._pill(gx, gy - sure * s, T("ปลอดภัยแน่นอน"), "#0d2414", "#7fe0a0", F(8, True), tg, padx=6, pady=1)
+        for x, y in self.zone_pts:
+            c.create_oval(X(x) - 5 * k, Y(y) - 5 * k, X(x) + 5 * k, Y(y) + 5 * k, outline="white", width=2.5 * k, tags=tg)
+
         # จุดโดด + จุดกระโดด
         if self.target:
             gx, gy = X(self.target[0]), Y(self.target[1])
@@ -1689,6 +1836,31 @@ class App:
             for text, col in lines:
                 items.append(TX(x + 16 * k, yy, anchor="nw", fill=col, font=F(9 if col == MUTED else 10, col != MUTED), text=text))
                 yy = c.bbox(items[-1])[3]
+        zc = self.zone_calc()
+        if zc:
+            yy = c.bbox(items[-1])[3] + 6 * k
+            items.append(c.create_line(x + 16 * k, yy, x + 200 * k - 16 * k, yy, fill=LINE, tags=tg))
+            items.append(TX(x + 16 * k, yy + 6 * k, anchor="nw", fill="#c8f7d5", font=F(10, True), text=T("วงโซน")))
+            yy = c.bbox(items[-1])[3]
+            cx, cy, R = zc["cur"]; mp = self.mpp
+            L = lambda v: fmt(v * mp) if mp else f"{v:.0f} px"
+            lines = [(T("วงขาว รัศมี {0}").format(L(R)), TEXT),
+                     ((T("วงถัดไป ~{0} (ย่อ ×{1:.2f} วัดจาก 2 วง)") if zc["measured"] else
+                       T("วงถัดไป ~{0} (ย่อ ×{1:.2f} ค่าตั้งต้น)")).format(L(zc["rn"]), zc["ratio"]), "#c8f7d5"),
+                     (T("เส้นประเขียว = โอกาสอยู่ในวงถัดไป"), MUTED)]
+            if zc["rn"] > zc["a"]: lines.append((T("วงเขียวทึบ = อยู่ในวงถัดไปแน่นอน"), MUTED))
+            who = (T("จุดล่าสุด"), self.pts[-1]) if self.pts else ((T("จุดโดด"), self.target) if self.target else None)
+            if who:
+                d = math.hypot(who[1][0] - cx, who[1][1] - cy)
+                lines.append((T("{0}: โอกาสอยู่ในวงถัดไป {1:.0f}%").format(who[0], zone_prob(d, zc["a"], zc["rn"]) * 100), ACCENT))
+                lines.append(((T("ห่างขอบวงขาว {0} (อยู่ในวง)") if d <= R else T("อยู่นอกวงขาว {0}")).format(L(abs(R - d))),
+                              TEXT if d <= R else WARN))
+            if not zc["measured"]:
+                lines.append((T("วาดวงฟ้า (วงเดิม) เพิ่ม = วัดอัตราย่อจริง"), MUTED))
+            lines.append((T("Esc = ล้างวงโซน"), MUTED))
+            for text, col in lines:
+                items.append(TX(x + 16 * k, yy, anchor="nw", fill=col, font=F(9 if col == MUTED else 10, col != MUTED), text=text))
+                yy = c.bbox(items[-1])[3]
         bb = c.bbox(*items)
         x1, y1 = max(bb[2] + 16 * k, x + 200 * k), bb[3] + 12 * k
         r = rrect(c, x, y, x1, y1, 12 * k, fill=HUD, outline=LINE, tags=tg); c.tag_lower(r, items[0])
@@ -1696,7 +1868,8 @@ class App:
 
         # 2) แถบเครื่องมือ (มุมขวาบน)
         hk = self.cfg["hotkeys"]
-        btns = [("m:path", T("หลายจุด"), "text"), ("m:two", T("2 จุด"), "text"), ("m:plane", T("เส้นบิน"), "text"), None,
+        btns = [("m:path", T("หลายจุด"), "text"), ("m:two", T("2 จุด"), "text"), ("m:plane", T("เส้นบิน"), "text"),
+                ("m:zone", T("โซน"), "text"), None,
                 ("camera", glyph("camera"), "icon"), ("fit", glyph("fit"), "icon"), ("undo", glyph("undo"), "icon"),
                 ("clear", glyph("clear"), "icon"), ("settings", glyph("settings"), "icon")]
         if self.source == "capture":  # หลังกดจับแมพ: ปุ่มกลับไปหน้าปกติ / วางบนแมพเต็ม
@@ -1735,6 +1908,7 @@ class App:
         kn = self.kname
         tips = {"m:path": T("วัดหลายจุด ({0})").format(kn('mode_path')), "m:two": T("วัด 2 จุด ({0})").format(kn('mode_two')),
                 "m:plane": T("วาดเส้นเครื่องบิน ({0})").format(kn('mode_plane')),
+                "m:zone": T("วาดวงโซน 3 จุดบนขอบวง ({0})").format(kn('mode_zone')),
                 "camera": T("จับภาพแมพจากจอ ({0})").format(hk.get('capture') or T("ไม่มีปุ่มลัด")), "fit": T("พอดีจอ ({0})").format(kn('fit')),
                 "undo": T("ย้อน ({0} / {1})").format(kn('undo'), kn('undo_click', 'mouse')), "clear": T("ล้างจุด ({0})").format(kn('escape')),
                 "settings": T("ตั้งค่า ({0})").format(kn('settings')),
@@ -1756,6 +1930,9 @@ class App:
         elif self.mode == "plane":
             msg = (T("เส้นบิน: คลิกจุดที่ {0}/2 บนเส้นเครื่องบิน  ·  จุดแรก = ด้านที่เครื่องบินมา").format(len(self.plane) + 1),
                    SKY, "#06212e")
+        elif self.mode == "zone":
+            msg = (T("วงโซน: คลิกจุดที่ {0}/3 บนขอบวงขาว  ·  วาดอีกวง (วงฟ้า) เพื่อวัดอัตราย่อจริง").format(len(self.zone_pts) + 1),
+                   "#c8f7d5", "#0d2414")
         if msg:
             self._pill(cw / 2, by1 + (40 if self._hover in tips else 18) * k, msg[0], msg[2], msg[1], F(10, True), tg,
                        anchor="n", padx=14, pady=6)
@@ -1931,6 +2108,18 @@ class App:
         self.lbl_ov_alpha.pack(side="right")
         self.slider_ov = Slider(ro, lambda: self.cfg["overlay_alpha"], self.set_overlay_alpha, k, CARD, int(160 * k))
         self.slider_ov.pack(side="right", padx=(int(8 * k), int(6 * k)))
+
+        self.section(f, T("วงโซน"))
+        boxz = tk.Frame(f, bg=CARD); boxz.pack(fill="x")
+        rz = tk.Frame(boxz, bg=CARD); rz.pack(fill="x", padx=int(12 * k), pady=(int(10 * k), int(4 * k)))
+        tk.Label(rz, text=T("อัตราย่อวงถัดไป"), bg=CARD, fg=TEXT, font=F(10, True)).pack(side="left")
+        tk.Entry(rz, textvariable=self.zone_ratio_var, width=6, bg=PANEL, fg=TEXT, insertbackground=TEXT, relief="flat",
+                 font=F(11, True), justify="center", highlightthickness=1, highlightbackground=LINE,
+                 highlightcolor=ACCENT).pack(side="right", ipady=int(3 * k))
+        tk.Label(boxz, text=T("ขนาดวงถัดไป = วงขาว × ค่านี้ (ใช้เมื่อวาดวงเดียว) · ถ้าวาดวงฟ้าเดิมด้วย จะใช้อัตราที่วัดได้แทน\n"
+                              "สมมติว่าศูนย์กลางวงถัดไปสุ่มได้ทุกที่ที่วงยังอยู่ในวงขาวทั้งวง (ยังไม่คิดเรื่องน้ำ)"),
+                 bg=CARD, fg=MUTED, font=F(9), justify="left", anchor="w", wraplength=int(310 * k)).pack(
+            anchor="w", padx=int(12 * k), pady=(0, int(10 * k)))
 
         self.lbl_jump_sec = self.section(f, T("จุดโดด"))
         box3 = tk.Frame(f, bg=CARD); box3.pack(fill="x")

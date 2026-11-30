@@ -30,13 +30,221 @@ if IS_WIN:
         try: ctypes.windll.user32.SetProcessDPIAware()
         except Exception: pass
 
-VERSION = "4.2.0"
+VERSION = "4.3.0"
 # อัปเดตอัตโนมัติ: ดึงจาก GitHub Releases ของ repo นี้ (ไฟล์ .exe + .sha256 สำหรับตรวจความถูกต้อง)
 UPDATE_REPO = "Cinnammonmio/pubg-map-ruler"
 UPDATE_ASSET = "PUBG_Map_Ruler.exe"
 # ภาพแมพทางการของ PUBG (github.com/pubg/api-assets) — โหลดในโปรแกรม ไม่แจกไปกับ exe
 MAP_URL = "https://media.githubusercontent.com/media/pubg/api-assets/master/Assets/Maps/{}_Main_High_Res.png"
 UA = {"User-Agent": "PUBG-Map-Ruler-Updater"}
+
+
+# ---------- ภาษา (ไทย / English) ----------
+LANG = "th"
+EN = {
+    "ไม่ใช้": "None",
+    "คลิกซ้าย": "Left click",
+    "{0:.2f} กม.": "{0:.2f} km",
+    "{0} ม.": "{0} m",
+    "กำลังเริ่มโหลดภาพแมพ {0} แมพ…": "Starting map download ({0} maps)…",
+    "ทิศ {0:.0f}°": "Heading {0:.0f}°",
+    "กำลังโหลดภาพแมพ {0}…": "Loading {0} map image…",
+    "เส้นบิน มุ่ง {0}° {1}": "Flight path heading {0}° {1}",
+    "วัดหลายจุด ({0})": "Multi-point ({0})",
+    "วัด 2 จุด ({0})": "2 points ({0})",
+    "วาดเส้นเครื่องบิน ({0})": "Draw flight path ({0})",
+    "จับภาพแมพจากจอ ({0})": "Capture map from screen ({0})",
+    "พอดีจอ ({0})": "Fit to window ({0})",
+    "ย้อน ({0} / {1})": "Undo ({0} / {1})",
+    "ล้างจุด ({0})": "Clear points ({0})",
+    "ตั้งค่า ({0})": "Settings ({0})",
+    "ดูภาพจับจอเต็มๆ": "View the full capture",
+    "แสดง/ซ่อนภาพจับจอที่ซ้อนบนแมพ": "Show/hide the capture overlaid on the map",
+    "ลากเพื่อย้ายหน้าต่าง · ดับเบิลคลิก = เต็มจอ": "Drag to move the window · double-click = maximize",
+    "ย่อหน้าต่าง": "Minimize",
+    "ปิดโปรแกรม": "Close",
+    "เลือกแมพ": "Choose map",
+    "สเกล": "Scale",
+    "ปรับสเกล": "Calibrate",
+    "ภาพจับจอ (F8)": "Screen capture (F8)",
+    "รู้แมพและสเกลอัตโนมัติ": "Auto-detect map and scale",
+    "หาเส้นกริดในภาพเพื่อคำนวณสเกล และเทียบกับภาพแมพเพื่อรู้ว่าเป็นแมพไหน (ต้องมีภาพแมพ)": "Finds the grid lines to compute the scale, and compares with the map images to know which map it is (needs map images)",
+    "วางภาพจับลงบนแมพเต็ม": "Place capture on full map",
+    "เมื่อรู้ตำแหน่งแล้ว จะแสดงบนภาพแมพเต็มที่คมกว่า โดยซ้อนภาพจับจอไว้ (ปุ่ม ← ภาพจับจอ เพื่อดูภาพเดิม)": "Once the position is found, show it on the sharper full map with the capture overlaid (← Capture button shows the original)",
+    "จุดโดด": "Drop point",
+    "กริด": "Grid",
+    "เลือกแมพที่จะปรับ": "Map to edit",
+    "ปุ่มลัดทั่วระบบ (ใช้ได้ขณะอยู่ในเกม)": "Global hotkeys (work in-game)",
+    "ปุ่มที่ตั้งตรงนี้จะใช้ในเกมไม่ได้ ควรเลือกปุ่มที่เกมไม่ใช้": "Keys set here can't be used in the game — pick keys the game doesn't use",
+    "ปุ่มในโปรแกรม (เมื่อหน้าต่างโปรแกรมโฟกัสอยู่)": "In-app keys (when the window is focused)",
+    "เมาส์": "Mouse",
+    "คลิกซ้ายที่ช่อง แล้วคลิกที่ช่องเดิมอีกครั้งด้วยปุ่มที่ต้องการ (คลิกขวา / คลิกกลาง / Ctrl·Shift·Alt + คลิก)\nคลิกซ้าย = ปักจุด · ลาก = เลื่อน · ล้อเมาส์ = ซูม (ไม่เปลี่ยน)": "Left-click the box, then click the same box again with the button you want (right / middle / Ctrl·Shift·Alt + click)\nLeft click = place point · drag = pan · wheel = zoom (fixed)",
+    "หน้าต่าง": "Window",
+    "อยู่บนสุดเสมอ": "Always on top",
+    "หน้าต่างลอยอยู่เหนือเกม (ใช้กับโหมดจอ Borderless)": "Window floats above the game (use with Borderless display mode)",
+    "ซ่อนแถบหัวหน้าต่าง": "Hide title bar",
+    "แสดงแต่แมพ · ย้ายหน้าต่างด้วยไอคอนลูกศร 4 ทางมุมขวาบน (ดับเบิลคลิก = เต็มจอ) · ปรับขนาดที่มุมขวาล่าง": "Map only · move the window with the 4-arrow icon top-right (double-click = maximize) · resize from the bottom-right corner",
+    "เปิดแบบ admin อัตโนมัติ": "Run as admin automatically",
+    "อัปเดต": "Updates",
+    "ไฟล์": "Files",
+    "ภาพแมพเต็ม {0} {1}×{2} กม.\nสเกลอัตโนมัติ · 1 ช่องใหญ่ = 1 กม.": "Full map {0} {1}×{2} km\nAutomatic scale · 1 big square = 1 km",
+    "PUBG Map Ruler v{0}  ({1} จับแมพ · {2} ซ่อน/แสดง){3}": "PUBG Map Ruler v{0}  ({1} capture · {2} hide/show){3}",
+    "คลิกกลาง": "Middle click",
+    "ต้องติดตั้ง Pillow ก่อน: pip install pillow": "Pillow is required: pip install pillow",
+    "ตรวจพบแมพ {0} · ปรับสเกลอัตโนมัติแล้ว": "Detected {0} · scale set automatically",
+    "ไม่ได้รันแบบ admin — ปุ่มลัดจะไม่ทำงานตอนอยู่ใน PUBG · ปิดแล้วเปิดใหม่ กด Yes ที่ UAC": "Not running as admin — hotkeys won't work while in PUBG · reopen and click Yes on UAC",
+    "ภาพจับจอ {0}×{1} · {2}": "Capture {0}×{1} · {2}",
+    " · กด {0} กลับแมพเต็ม": " · press {0} for full map",
+    "หลายจุด": "Multi",
+    "2 จุด": "2 points",
+    "เส้นบิน": "Flight",
+    "วางภาพจับลงบนภาพแมพเต็ม {0} ({1})": "Place the capture on the full {0} map ({1})",
+    "กลับไปภาพแมพเต็ม {0} ({1})": "Back to the full {0} map ({1})",
+    "ปรับสเกล: คลิกจุดที่ {0}/2  ·  2 จุดที่ห่างกัน {1} ม. (เช่นเส้นกริดใหญ่ 2 เส้นที่ติดกัน)  ·  {2} ยกเลิก": "Calibrate: click point {0}/2  ·  2 points {1} m apart (e.g. 2 adjacent big grid lines)  ·  {2} cancel",
+    "แมพ": "Map",
+    "การโดด": "Jump",
+    "ปุ่มลัด": "Hotkeys",
+    "ทั่วไป": "General",
+    "{0}: โดดเมื่อห่างจุดลง {1} · ดิ่ง {2:g} กม./ชม.\nร่อน {3:g} กม./ชม. · ดิ่งตรงลงเมื่อเหลือ {4} · ร่อนไกลสุด {5}": "{0}: jump when {1} from landing · dive {2:g} km/h\nglide {3:g} km/h · dive straight down at {4} · max glide {5}",
+    "กริดเปล่า {0} {1}×{2} กม. · สเกลอัตโนมัติ": "Blank grid {0} {1}×{2} km · automatic scale",
+    "ภาพจับจอ {0}×{1} · {2}\n": "Capture {0}×{1} · {2}\n",
+    "ปรับสเกล ({0})": "Calibrate ({0})",
+    "แสดงกริด 1 กม. / 100 ม.  ({0})": "Show grid 1 km / 100 m  ({0})",
+    "จุดโดด  ({0})": "Drop point  ({0})",
+    "ค่าการโดด — {0} ({1}×{2} กม.)": "Jump settings — {0} ({1}×{2} km)",
+    "ยังไม่มีภาพ": "No image yet",
+    "อัปเดตเป็นเวอร์ชัน {0} แล้ว — มีผลเมื่อเปิดโปรแกรมใหม่": "Updated to {0} — takes effect when you reopen the app",
+    "โหลดเวอร์ชัน {0} แล้ว — รีสตาร์ทเพื่อใช้": "Downloaded {0} — restart to use it",
+    "เปิดตัวใหม่ไม่ได้ ({0}) — ปิดแล้วเปิดโปรแกรมเองได้เลย ตัวใหม่ติดตั้งไว้แล้ว": "Couldn't start the new version ({0}) — just close and reopen the app, it's already installed",
+    "จับภาพไม่ได้: {0}": "Couldn't capture the screen: {0}",
+    "ปรับสเกลจากเส้นกริดแล้ว (1 กม. = {0:.0f} px) — ถ้าไม่ตรงกด {1}": "Scale set from grid lines (1 km = {0:.0f} px) — if it's off, press {1}",
+    "โหลดทุกแมพ (≈ {0} MB)": "Download all maps (≈ {0} MB)",
+    "ไว้ทีหลัง": "Later",
+    "ตั้งปุ่มลัดไม่ได้ (มีโปรแกรมอื่นใช้อยู่): ": "Couldn't register hotkeys (used by another program): ",
+    " · กำลังหาแมพและสเกล…": " · detecting map and scale…",
+    "{0} · {1}×{2} กม. · กด {3} ในเกมเพื่อจับแมพ": "{0} · {1}×{2} km · press {3} in game to capture the map",
+    "{0} · กริดเปล่า · กด {1} ในเกมเพื่อจับแมพ": "{0} · blank grid · press {1} in game to capture the map",
+    "กระโดดตรงนี้ · ไป {0}": "Jump here · {0} to go",
+    "ระยะรวม": "Total distance",
+    "เส้นบิน: คลิกจุดที่ {0}/2 บนเส้นเครื่องบิน  ·  จุดแรก = ด้านที่เครื่องบินมา": "Flight path: click point {0}/2 on the plane's path  ·  first point = where the plane comes from",
+    "⟳  รีสตาร์ทเพื่อใช้เวอร์ชันใหม่ {0}": "⟳  Restart to use new version {0}",
+    "■  หยุดโหลดภาพแมพ": "■  Stop map download",
+    "จับภาพจากจอ": "Capture screen",
+    "ภาพแมพเต็ม": "Full map",
+    "เปิดไฟล์…": "Open file…",
+    "ปรับค่าการโดด…": "Jump settings…",
+    "คืนค่าเริ่มต้นแมพนี้": "Reset this map",
+    "คืนค่าทุกแมพ": "Reset all maps",
+    "คืนค่าเริ่มต้นทั้งหมด": "Reset all to default",
+    "ตรวจหาอัปเดตตอนนี้": "Check for updates now",
+    "เปิดโฟลเดอร์ maps": "Open maps folder",
+    "ยังไม่ได้ปรับสเกล — กดปรับสเกลแล้วคลิก 2 จุด": "Not calibrated — press Calibrate and click 2 points",
+    "จำเป็นเพื่อให้ปุ่มลัดทำงานใน PUBG (เกมรันแบบ admin)\nตอนนี้: ": "Needed for hotkeys to work in PUBG (the game runs as admin)\nNow: ",
+    "เฉพาะ {0}": "Only {0}",
+    "หยุดโหลดภาพแมพ": "Stop map download",
+    "กำลังตรวจ…": "Checking…",
+    "เป็นเวอร์ชันล่าสุดแล้ว (v{0})": "You're on the latest version (v{0})",
+    "ใช้ปุ่ม {0} ไม่ได้ — ใช้ F1–F12, A–Z, 0–9, Numpad, ลูกศร, Insert, Home ฯลฯ": "Key {0} can't be used — use F1–F12, A–Z, 0–9, Numpad, arrows, Insert, Home, etc.",
+    "คลิกขวา": "Right click",
+    "เปิดไฟล์ไม่ได้: {0}": "Couldn't open file: {0}",
+    "หาเส้นกริดในภาพไม่เจอ — ปรับสเกลเองโดยคลิก 2 จุดที่รู้ระยะ": "No grid lines found in the capture — calibrate by clicking 2 points a known distance apart",
+    "ยังไม่มีภาพแมพ": "No map images yet",
+    "โหลดภาพแมพทางการของ PUBG (8192×8192) เพื่อดูแมพแบบคมชัด\nและให้โปรแกรมรู้เองว่าภาพที่จับเป็นแมพไหน พร้อมวางลงบนแมพเต็ม\nโหลดครั้งเดียว เก็บไว้ในโฟลเดอร์ maps ข้างโปรแกรม": "Download the official PUBG map images (8192×8192) for a sharp map\nand so the app can tell which map a capture is and place it on the full map\nOne-time download, saved in the maps folder next to the app",
+    "เฉพาะ {0} (≈ 100 MB)": "Only {0} (≈ 100 MB)",
+    "บันทึกสเกลแล้ว: 1 พิกเซล = {0:.2f} ม. ({1})": "Scale saved: 1 pixel = {0:.2f} m ({1})",
+    " · รู้แมพและสเกลอัตโนมัติ": " · map and scale detected automatically",
+    "{0} · ซ้อนภาพจับจอไว้แล้ว · กด {1} จับใหม่": "{0} · capture overlaid · press {1} to capture again",
+    "ดิ่งตรงลง {0}": "Dive straight down {0}",
+    "ช่วงล่าสุด  {0}   ·   {1}° {2}": "Last segment  {0}   ·   {1}° {2}",
+    "ไม่มีปุ่มลัด": "no hotkey",
+    "⬇  โหลดภาพแมพทางการ ({0} แมพ ≈ {1} MB)": "⬇  Download official map images ({0} maps ≈ {1} MB)",
+    "ตั้งค่า": "Settings",
+    "ม.": "m",
+    "ระยะจริง": "Real distance",
+    "ความทึบภาพจับ": "Capture opacity",
+    "ความเข้ม": "Opacity",
+    "ค่าเริ่มต้นมาจากไกด์ชุมชน (2022) ไม่ใช่ค่าทางการ — ควรลองในโหมดฝึกแล้วปรับให้ตรงกับที่ใช้จริง\nDeston / Rondo ยังไม่มีข้อมูล ใช้ค่าเดียวกับ Erangel\nวิธีคำนวณ: ถ้าจุดลงห่างเส้นบินน้อยกว่าระยะเริ่มโดด จะกระโดดก่อนถึงจุดใกล้สุด ให้ห่างจุดลงเท่าระยะเริ่มโดดพอดี ถ้าไกลกว่า จะกระโดดที่จุดใกล้สุดแล้วร่อน": "Defaults come from a community guide (2022), not official values — try them in training mode and adjust\nDeston / Rondo have no data yet, they use the Erangel values\nHow it works: if the landing spot is closer to the flight path than the jump distance, jump before the closest point so the landing spot is exactly the jump distance away; if it's farther, jump at the closest point and glide",
+    "คลิกช่อง แล้วกดปุ่มที่ต้องการ (กด Ctrl / Alt / Shift ค้างไว้ได้)\nBackspace = ไม่ใช้  ·  Esc = ยกเลิก": "Click a box, then press the key you want (you can hold Ctrl / Alt / Shift)\nBackspace = none  ·  Esc = cancel",
+    "อัปเดตอัตโนมัติ": "Auto update",
+    "ตรวจตอนเปิดโปรแกรม ถ้ามีเวอร์ชันใหม่จะโหลดและตรวจไฟล์ให้ เปิดครั้งหน้าก็เป็นตัวใหม่": "Checks when the app opens; a new version is downloaded and verified, and the next launch uses it",
+    "PUBG Map Ruler v{0}  ·  ไม่แตะตัวเกม ใช้แค่ภาพหน้าจอ": "PUBG Map Ruler v{0}  ·  never touches the game, only screen captures",
+    "1 พิกเซล = {0:.2f} ม.": "1 pixel = {0:.2f} m",
+    "ไม่ใช่ admin — มีผลเมื่อเปิดโปรแกรมครั้งหน้า": "not admin — takes effect next time the app opens",
+    "⬇  โหลดภาพแมพที่ยังไม่มี ({0} แมพ ≈ {1} MB)": "⬇  Download missing map images ({0} maps ≈ {1} MB)",
+    "ภาพแมพทางการจาก github.com/pubg/api-assets (8192×8192)": "Official map images from github.com/pubg/api-assets (8192×8192)",
+    "✓  มีภาพแมพครบทุกแมพแล้ว": "✓  All map images downloaded",
+    "หยุดโหลดภาพแมพแล้ว": "Map download stopped",
+    "โหลดภาพแมพ {0} ไม่สำเร็จ: {1}": "Downloading {0} failed: {1}",
+    "อัปเดตอัตโนมัติใช้ได้กับไฟล์ .exe เท่านั้น": "Auto update only works for the .exe",
+    "ไม่พบไฟล์ในรุ่นใหม่": "Files not found in the new release",
+    "ไฟล์ที่โหลดมาไม่ตรงกับ sha256 — ยกเลิกการอัปเดต": "Downloaded file doesn't match sha256 — update cancelled",
+    "คลิกซ้ายเปล่าใช้ปักจุดอยู่แล้ว — ใช้คลิกขวา / คลิกกลาง หรือกด Ctrl / Shift / Alt ค้างไว้แล้วคลิก": "Plain left click already places points — use right / middle click, or hold Ctrl / Shift / Alt and click",
+    "ปุ่ม {0} ซ้ำกับ \"{1}\"{2}": "{0} is already used by \"{1}\"{2}",
+    " · สเกลจากเส้นกริด ถ้าไม่ตรงกด {0}": " · scale from grid lines, if it's off press {0}",
+    "คลิกบนแมพเพื่อเริ่มวัด": "Click on the map to start measuring",
+    "ต้องปรับสเกลก่อน ({0})": "Calibrate first ({0})",
+    "{0} ที่จุดที่จะลง = คำนวณจุดกระโดด": "{0} on your landing spot = compute the jump point",
+    "วาดเส้นบินก่อน (กด {0}) เพื่อคำนวณจุดกระโดด": "Draw the flight path first (press {0}) to compute the jump point",
+    "ห่างเส้นบิน {0}": "{0} from the flight path",
+    "กระโดดก่อนถึงจุดใกล้สุด {0}": "Jump {0} before the closest point",
+    "= ตอนจุดโดดห่าง {0} ({1})": "= when the landing spot is {0} away ({1})",
+    "ดิ่ง {0:g} กม./ชม. (ก้มกล้องลง + W)": "Dive {0:g} km/h (look down + W)",
+    "ดิ่งตรงลงเมื่อเหลือ {0}": "Dive straight down at {0} left",
+    "ห่างเส้นบิน {0} (เกินระยะโดด {1})": "{0} from the flight path (beyond jump distance {1})",
+    "กระโดดที่จุดใกล้เส้นบินที่สุด แล้วร่อนไป": "Jump at the closest point to the flight path, then glide",
+    "ร่อน {0:g} กม./ชม. (เงยกล้อง + W)": "Glide {0:g} km/h (look up + W)",
+    "จนเหลือ {0} แล้วดิ่งตรงลง": "until {0} left, then dive straight down",
+    "วางบนแมพเต็ม": "Place on full map",
+    "← แมพเต็ม": "← Full map",
+    "← ภาพจับจอ": "← Capture",
+    "ภาพจับ": "Capture",
+    "คลิกที่นี่…": "Click here…",
+    "กดปุ่ม…": "Press a key…",
+    " · ยังไม่ได้ปรับสเกล ({0})": " · not calibrated ({0})",
+    "ไกลเกิน {0} — อาจร่อนไปไม่ถึง": "Farther than {0} — you may not reach it",
+    "ไฟล์ที่ได้ไม่ใช่ภาพ PNG": "Downloaded file is not a PNG image",
+    " (ปุ่มในโปรแกรม)": " (in-app key)",
+    " (ปุ่มลัดทั่วระบบ)": " (global hotkey)",
+    "เปิดไฟล์แมพไม่ได้: {0}": "Couldn't open map file: {0}",
+    " · สเกลคำนวณจากแมพอื่น ถ้าไม่ตรงกด {0}": " · scale estimated from another map, if it's off press {0}",
+    "  (คำนวณจากแมพอื่น)": "  (estimated from another map)",
+    "  (อัตโนมัติ: ตรวจพบแมพ)": "  (auto: map detected)",
+    "  (อัตโนมัติ: จากเส้นกริด)": "  (auto: from grid lines)",
+    "ตรวจอัปเดตไม่ได้: {0}": "Couldn't check for updates: {0}",
+    "กำลังโหลดภาพแมพ {0} ({1}/{2}) · {3}": "Downloading {0} ({1}/{2}) · {3}",
+    "ระยะเริ่มโดด": "Jump distance",
+    "กระโดดเมื่อจุดที่จะลงอยู่ห่างเท่านี้ (วัดเป็นเส้นตรง) แล้วดิ่งไปหา": "Jump when the landing spot is this far away (straight line), then dive to it",
+    "ระยะดิ่งตรงลง": "Straight-down distance",
+    "เหลือระยะถึงจุดลงเท่านี้ ให้ก้มกล้องดิ่งตรงลง": "With this much distance left, look straight down and dive",
+    "ความเร็วดิ่ง": "Dive speed",
+    "กม./ชม.": "km/h",
+    "ความเร็วตอนดิ่งเข้าหาจุดลง (ก้มกล้องลง + กด W ค้าง)": "Speed while diving toward the landing spot (look down + hold W)",
+    "ความเร็วตอนร่อน": "Glide speed",
+    "จุดลงไกลกว่าระยะเริ่มโดด: คุมความเร็วนี้ระหว่างร่อน จนเหลือระยะดิ่งตรงลง (เงยกล้องขึ้น + กด W = ร่อนได้ไกลสุด)": "Landing spot farther than the jump distance: hold this speed while gliding until the straight-down distance (look up + W = longest glide)",
+    "ระยะร่อนไกลสุด": "Max glide distance",
+    "จุดลงไกลจากเส้นบินเกินนี้ จะเตือนว่าอาจร่อนไปไม่ถึง": "Warn when the landing spot is farther than this from the flight path",
+    "โหมดหลายจุด": "Multi-point mode",
+    "โหมด 2 จุด": "2-point mode",
+    "วาดเส้นบิน": "Draw flight path",
+    "เปิด/ปิดกริด": "Toggle grid",
+    "พอดีจอ": "Fit to window",
+    "ย้อน": "Undo",
+    "ยกเลิก / ล้างจุด": "Cancel / clear points",
+    "ซูมเข้า": "Zoom in",
+    "ซูมออก": "Zoom out",
+    "กลับไปภาพแมพเต็ม": "Back to full map",
+    "ย้อนจุดล่าสุด": "Undo last point",
+    "ปัก/ลบจุดโดด": "Set/remove drop point",
+    "จับภาพแมพ": "Capture map",
+    "ซ่อน/แสดงโปรแกรม": "Hide/show app",
+    "ล้างจุด": "Clear points",
+    "เริ่มวาดเส้นเครื่องบิน": "Start drawing flight path",
+}
+
+
+def T(s):
+    """ข้อความตามภาษาที่เลือก (ข้อความไทยเป็นคีย์)"""
+    return EN.get(s, s) if LANG == "en" else s
 
 
 def vtuple(v):
@@ -106,8 +314,8 @@ MOUSE_BTN = {1: "MouseL", 2: "MouseM", 3: "MouseR"}
 
 def spec_text(s):
     """ข้อความแสดงผลของปุ่ม: 'Ctrl+MouseR' -> 'Ctrl+คลิกขวา'"""
-    if not s: return "ไม่ใช้"
-    return s.replace("MouseR", "คลิกขวา").replace("MouseM", "คลิกกลาง").replace("MouseL", "คลิกซ้าย")
+    if not s: return T("ไม่ใช้")
+    return s.replace("MouseR", T("คลิกขวา")).replace("MouseM", T("คลิกกลาง")).replace("MouseL", T("คลิกซ้าย"))
 
 
 def mods_now(e):
@@ -143,7 +351,7 @@ def load_cfg():
 
 
 def fmt(m):
-    return f"{m/1000:.2f} กม." if m >= 1000 else f"{round(m)} ม."
+    return T("{0:.2f} กม.").format(m/1000) if m >= 1000 else T("{0} ม.").format(round(m))
 
 
 def build_pyr(im):
@@ -257,6 +465,262 @@ def work_area():
     return r.left, r.top, r.right, r.bottom
 
 
+# ---------- วิเคราะห์ภาพจับจอ: เส้นกริด -> สเกล, เทียบภาพแมพ -> แมพไหน + ตำแหน่งบนแมพเต็ม ----------
+try:
+    import numpy as np
+except ImportError:
+    np = None
+try:
+    from PIL import ImageFilter
+except ImportError:
+    ImageFilter = None
+
+MATCH_PPK = 128  # ภาพแมพขาวดำย่อสำหรับเทียบ: 128 พิกเซลต่อ กม. (Erangel 1024×1024)
+
+
+def match_cache_path(name):
+    return os.path.join(THUMB_DIR, f"{name}_g{MATCH_PPK}.png")
+
+
+def make_match_image(im, km):
+    """ภาพแมพขาวดำ 128 px/กม. จากภาพแมพเต็ม (PIL RGB)"""
+    g = im.convert("L")
+    side = km * MATCH_PPK
+    while g.width >= side * 2: g = g.reduce(2)
+    return g.resize((side, side), Image.LANCZOS)
+
+
+def map_mask(gray):
+    """พื้นที่ที่เป็นภาพแมพ (มีลายพื้นผิว) ภายในหน้าต่างแมพของเกม — ตัดแถบ UI สีเรียบ/ดำออก"""
+    im = Image.fromarray(np.clip(gray, 0, 255).astype(np.uint8))
+    small = im.reduce(4) if min(im.size) > 400 else im
+    a = np.asarray(small, np.float32)
+    hp = np.abs(a - np.asarray(small.filter(ImageFilter.BoxBlur(2)), np.float32))
+    e = np.asarray(Image.fromarray(np.clip(hp * 8, 0, 255).astype(np.uint8)).filter(ImageFilter.BoxBlur(4)), np.float32)
+    m = (e > 10) & (a > 18)
+    # หน้าต่างแมพ = ช่วงคอลัมน์/แถวต่อเนื่องที่ยาวที่สุดที่เป็นภาพแมพ (ตัดแถบคำอธิบายข้างๆ ออก)
+    for axis in (0, 1):
+        good = list(m.mean(axis=axis) > 0.35) + [False]
+        best, cur, s0, bs = 0, 0, 0, (0, len(good) - 1)
+        for i, gd in enumerate(good):
+            if gd:
+                if cur == 0: s0 = i
+                cur += 1
+            else:
+                if cur > best: best, bs = cur, (s0, i)
+                cur = 0
+        if best > 0:
+            sl = np.zeros(len(good) - 1, bool); sl[bs[0]:bs[1]] = True
+            m &= sl[None, :] if axis == 0 else sl[:, None]
+    mm = Image.fromarray((m * 255).astype(np.uint8)).resize(im.size, Image.NEAREST)
+    return np.asarray(mm) > 127
+
+
+def _find_period(prof, pmin, pmax, edges):
+    """คาบของเส้นกริดจากโปรไฟล์ 1 มิติ -> (คาบ, เฟส, ความชัด, จำนวนเส้น) หรือ None
+    edges = ขอบหน้าต่างแมพ (ยอดที่ชิดขอบไม่นับ เพราะเป็นขอบภาพ ไม่ใช่เส้นกริด)"""
+    n = len(prof)
+    best = None
+    for sign in (1, -1):  # เส้นกริดสว่าง (หรือมืด) กว่าพื้น
+        p = np.maximum(sign * prof, 0)
+        p = np.maximum(p - np.median(p), 0)
+        peaks = [i for i in range(3, n - 3) if p[i] > 0 and p[i] == p[i - 3:i + 4].max()
+                 and all(abs(i - e) > 5 for e in edges)]
+        if len(peaks) < 2: continue
+        vals = sorted((p[i] for i in peaks), reverse=True)
+        thr = max(np.percentile(p, 75) * 4, 0.22 * vals[0], 1e-3)
+        peaks = [i for i in peaks if p[i] >= thr]
+        if len(peaks) < 2: continue
+        tr = np.zeros(n, np.float32)
+        tr[peaks] = p[peaks]
+        tr = np.convolve(tr, [0.25, 0.6, 1, 0.6, 0.25], "same")
+        f = np.fft.rfft(tr, 2 * n)
+        ac = np.fft.irfft(f * np.conj(f))[:n]
+        ac /= ac[0] + 1e-9
+        lo, hi = int(pmin), min(int(pmax), n - 1)
+        if hi <= lo + 2: continue
+        seg = ac[lo:hi]
+        pk = [i for i in range(1, len(seg) - 1) if seg[i] >= seg[i - 1] and seg[i] >= seg[i + 1] and seg[i] > 0.05]
+        if not pk: continue
+        top = max(seg[i] for i in pk)
+        P = lo + next(i for i in pk if seg[i] >= 0.55 * top)
+        # เส้นแต่ละเส้นที่ตรงกับคาบนี้ (ตำแหน่งละเอียดกว่าพิกเซล)
+        pos = []
+        for i in peaks:
+            y0, y1, y2 = p[i - 1], p[i], p[i + 1]; d = y0 - 2 * y1 + y2
+            pos.append(i + (0.5 * (y0 - y2) / d if d != 0 else 0.0))
+        pos = np.array(pos)
+        ref = pos[int(np.argmax([p[i] for i in peaks]))]
+        k = np.round((pos - ref) / P)
+        ok = np.abs(pos - ref - k * P) < max(2.0, 0.06 * P)
+        if ok.sum() < 2: continue
+        ks, xs = k[ok], pos[ok]
+        if len(np.unique(ks)) < 2: continue
+        for _ in range(2):  # ตัดเส้นที่เพี้ยนแล้วคำนวณใหม่
+            A = np.vstack([ks, np.ones(len(ks))]).T
+            (P2, phi2), *_ = np.linalg.lstsq(A, xs, rcond=None)
+            resid = np.abs(A @ np.array([P2, phi2]) - xs)
+            if len(xs) < 4: break
+            keep = resid <= max(0.35, 2 * np.median(resid))
+            if keep.all() or keep.sum() < 4: break
+            ks, xs = ks[keep], xs[keep]
+        if P2 < pmin * 0.9 or np.median(resid) > max(1.0, P2 * 0.03): continue
+        nl = len(np.unique(ks))
+        noise = np.percentile(p, 75) + 1e-6
+        amps = p[np.clip(np.round(xs).astype(int), 0, n - 1)]
+        strong = nl >= 5 and float(amps.max()) > 1.8 * float(np.median(amps))  # มีเส้นใหญ่ทุก 10 เส้น = เส้นถี่คือ 100 ม.
+        cand = (float(P2), float(phi2 % P2), float(np.median(amps) / noise) * nl ** 0.5, nl, strong)
+        if best is None or cand[2] > best[2]: best = cand
+    return best
+
+
+def detect_grid(gray, valid):
+    """เส้นกริดในภาพจับจอ -> dict(period, phx, phy) หรือ None
+    period = ระยะห่างเส้นกริดที่ถี่สุดที่เห็น (พิกเซล) อาจเป็น 1 กม. หรือ 100 ม."""
+    H, W = gray.shape
+    rx = np.zeros_like(gray); ry = np.zeros_like(gray)
+    rx[:, 2:-2] = 2 * gray[:, 2:-2] - gray[:, :-4] - gray[:, 4:]  # เส้นบาง 1-3 px ตอบสนองแรง
+    ry[2:-2, :] = 2 * gray[2:-2, :] - gray[:-4, :] - gray[4:, :]
+    cols = np.where(valid.any(axis=0))[0]; rows = np.where(valid.any(axis=1))[0]
+    if len(cols) < 40 or len(rows) < 40: return None
+    wc = valid.sum(axis=0).astype(np.float32); wr = valid.sum(axis=1).astype(np.float32)
+    px = _find_period((rx * valid).sum(axis=0) / np.maximum(wc, 1), 20, W / 2 + 1, (cols[0], cols[-1]))
+    py = _find_period((ry * valid).sum(axis=1) / np.maximum(wr, 1), 20, H / 2 + 1, (rows[0], rows[-1]))
+    agree = px and py and abs(px[0] - py[0]) / max(px[0], py[0]) < 0.04
+    if px and py and not agree:
+        r = max(px[0], py[0]) / min(px[0], py[0])
+        if abs(r - round(r)) < 0.04 * round(r) and min(px[3], py[3]) >= 3:  # แกนหนึ่งเห็นแต่เส้นใหญ่
+            agree = True
+        else:  # ไม่ตรงกัน: เชื่อแกนที่ชัดกว่า ถ้าเห็นอย่างน้อย 3 เส้น
+            v = px if px[2] >= py[2] else py
+            if v[3] < 3: return None
+            px, py = (v, None) if v is px else (None, v)
+    if not agree:
+        v = px or py
+        if not v or v[3] < 3: return None
+    vs = [v for v in (px, py) if v]
+    P = min(v[0] for v in vs)
+    same = [v[0] for v in vs if abs(v[0] - P) / P < 0.04]
+    P = float(np.mean(same))
+    ph = lambda v: (v[1] % P) if v and abs(v[0] - P) / P < 0.04 else None
+    strong = any(v[4] for v in vs if abs(v[0] - P) / P < 0.04)
+    return {"period": P, "phx": ph(px), "phy": ph(py), "fine": bool(strong or P < 60)}
+
+
+def _highpass(a, r):
+    im = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    return a.astype(np.float32) - np.asarray(im.filter(ImageFilter.GaussianBlur(r)), np.float32)
+
+
+def _ncc(I, T, M, min_overlap):
+    """normalized cross-correlation ด้วย FFT -> (คะแนน, dy, dx) ตำแหน่งมุมซ้ายบนของ T บน I"""
+    hi, wi = I.shape; ht, wt = T.shape
+    fs = [int(2 ** np.ceil(np.log2(s))) for s in (hi + ht, wi + wt)]
+    TM = T * M
+    FT = np.conj(np.fft.rfft2(TM, fs)); FM = np.conj(np.fft.rfft2(M, fs))
+    num = np.fft.irfft2(np.fft.rfft2(I, fs) * FT, fs)
+    e2 = np.fft.irfft2(np.fft.rfft2(I * I, fs) * FM, fs)
+    ov = np.fft.irfft2(np.fft.rfft2(np.ones_like(I), fs) * FM, fs)
+    sc = num / (np.sqrt(np.maximum(e2, 1e-6)) * (np.sqrt((TM * TM).sum()) + 1e-6))
+    sc[ov < min_overlap] = 0
+    j = np.unravel_index(np.argmax(sc), sc.shape)
+    dy = j[0] if j[0] < hi else j[0] - fs[0]
+    dx = j[1] if j[1] < wi else j[1] - fs[1]
+    return float(sc[j]), int(dy), int(dx)
+
+
+class _Matcher:
+    def __init__(self, cap, vm, load_match):
+        self.capL = cap.convert("L"); self.W, self.H = cap.size
+        self.vmi = Image.fromarray((vm * 255).astype(np.uint8)); self.load = load_match
+        self.cache = {}
+
+    def run(self, pkm, maps, step):
+        """เทียบที่สเกล pkm (พิกเซลจับจอต่อ กม.) กับแมพที่ให้มา"""
+        R = float(np.clip(260 * pkm / self.W, 20, MATCH_PPK))
+        c = R / pkm
+        tw, th = max(8, int(round(self.W * c))), max(8, int(round(self.H * c)))
+        T = _highpass(np.asarray(self.capL.resize((tw, th), Image.BOX), np.float32), 1.5)
+        M = (np.asarray(self.vmi.resize((tw, th), Image.BOX), np.float32) > 200).astype(np.float32)
+        if M.sum() < 150: return []
+        T = (T - (T * M).sum() / M.sum()) * M
+        out = []
+        for name, km in maps:
+            side = max(8, int(round(km * R)))
+            key = (name, side)
+            if key not in self.cache:
+                g = self.load(name)
+                if g is None: continue
+                self.cache[key] = _highpass(np.asarray(g.resize((side, side), Image.BOX if side < g.width else Image.BILINEAR),
+                                                       np.float32), 1.5)
+            score, dy, dx = _ncc(self.cache[key], T, M, 0.35 * M.sum())
+            out.append({"map": name, "km": km, "score": score, "pkm": pkm, "step": step, "R": R, "dx": dx, "dy": dy})
+        return out
+
+
+def analyze_capture(cap, maps, load_match, extra_pkm=()):
+    """cap: PIL RGB ภาพจับจอ, maps: [(ชื่อ, กม.)] ที่มีภาพ, load_match(ชื่อ) -> PIL L 128 px/กม.
+    คืน dict: grid = สเกลจากเส้นกริด, match = แมพ + mpp + ตำแหน่ง (ox, oy เมตรของพิกเซล 0,0) หรือ None"""
+    if np is None or ImageFilter is None: return {"grid": None, "match": None, "err": "numpy"}
+    gray = np.asarray(cap.convert("L"), np.float32)
+    H, W = gray.shape
+    valid = map_mask(gray)
+    out = {"grid": None, "match": None, "view": None}
+    if valid.mean() < 0.08: return out  # แทบไม่มีส่วนที่เป็นภาพแมพ (เช่นจับหน้าเดสก์ท็อป)
+    grid = out["grid"] = detect_grid(gray, valid)
+    cols = np.where(valid.any(axis=0))[0]; rows = np.where(valid.any(axis=1))[0]
+    if len(cols) and len(rows): out["view"] = (int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1)
+    if not maps: return out
+    vm = valid.copy()
+    if grid:  # ตัดเส้นกริดออกจากการเทียบ (ภาพแมพทางการไม่มีเส้นกริด)
+        P = grid["period"]
+        for ph, axis in ((grid["phx"], 1), (grid["phy"], 0)):
+            if ph is None: continue
+            for cpos in np.arange(ph, W if axis == 1 else H, P):
+                a, b = int(max(0, cpos - 2)), int(cpos + 3)
+                if axis == 1: vm[:, a:b] = False
+                else: vm[a:b, :] = False
+    mt = _Matcher(cap, vm, load_match)
+    results = []
+    if grid:
+        P = grid["period"]
+        if P >= 20: results += mt.run(P, maps, 1000.0)
+        if 8 <= P and P * 10 <= 15000: results += mt.run(P * 10, maps, 100.0)
+    else:
+        # ไม่เห็นเส้นกริด (เช่นแมพเล็กตอนซูมออกสุด): ลองสเกลที่แมพพอดีหน้าต่าง + สเกลที่เคยปรับไว้
+        vh = (rows[-1] - rows[0] + 1) if len(rows) else H
+        for name, km in maps:
+            cands = set(round(H * f / km, 1) for f in (0.84, 0.88, 0.92, 0.96, 1.0))
+            cands |= set(round(vh * f / km, 1) for f in (0.98, 1.02))
+            for pk in cands: results += mt.run(pk, [(name, km)], 0.0)
+        for pk in extra_pkm: results += mt.run(pk, maps, 0.0)
+        if results:  # ปรับสเกลละเอียดรอบค่าที่ดีที่สุด
+            b = max(results, key=lambda r: r["score"])
+            for f in (0.97, 0.98, 0.99, 1.01, 1.02, 1.03):
+                results += mt.run(b["pkm"] * f, [(b["map"], b["km"])], 0.0)
+    if not results: return out
+    results.sort(key=lambda r: -r["score"])
+    best = results[0]
+    second = next((r["score"] for r in results if r["map"] != best["map"]), 0.0)
+    out["scores"] = [(r["map"], round(r["score"], 3), round(r["pkm"], 1)) for r in results[:5]]
+    if best["score"] < 0.2 or best["score"] < second * 1.25:
+        return out
+    mpp = 1000.0 / best["pkm"]
+    ox = best["dx"] / best["R"] * 1000.0; oy = best["dy"] / best["R"] * 1000.0
+    step = best["step"]
+    if grid and step:
+        for key, ph in (("x", grid["phx"]), ("y", grid["phy"])):
+            if ph is None: continue
+            line_m = (ox if key == "x" else oy) + ph * mpp  # เส้นกริดต้องอยู่ที่ระยะเป็นจำนวนเท่าของ step พอดี
+            corr = round(line_m / step) * step - line_m
+            if abs(corr) < 0.4 * step:
+                if key == "x": ox += corr
+                else: oy += corr
+    out["match"] = {"map": best["map"], "mpp": mpp, "ox": ox, "oy": oy, "score": best["score"], "second": second,
+                    "grid": bool(grid and step)}
+    return out
+
+
 class Switch(tk.Canvas):
     def __init__(self, parent, get, set_, k, bg):
         self._ww, self._hh = int(40 * k), int(22 * k)
@@ -298,6 +762,8 @@ class App:
         self.root = root
         self.k = k = max(1.0, root.winfo_fpixels("1i") / 96)
         self.cfg = load_cfg()
+        global LANG
+        LANG = "en" if self.cfg.get("lang") == "en" else "th"
         self.cfg.setdefault("calib", {})
         self._migrate_calib()
         hk = self.cfg.setdefault("hotkeys", {})
@@ -308,7 +774,7 @@ class App:
             for a, (_, d) in acts.items():
                 g.setdefault(a, d)
         for key, v in (("grid_alpha", 0.45), ("frameless", True), ("topmost", True), ("run_as_admin", True),
-                       ("auto_update", True)):
+                       ("auto_update", True), ("auto_detect", True), ("auto_overlay", True), ("overlay_alpha", 0.75)):
             self.cfg.setdefault(key, v)
         self.map_name = self.cfg.get("map", "Erangel")
         if self.map_name not in KM: self.map_name = "Erangel"
@@ -321,6 +787,10 @@ class App:
         self.pts, self.cal_pts, self.plane = [], [], []
         self.target = None  # จุดโดด (Ctrl+คลิกขวา) แยกจากจุดวัดระยะ
         self.cal_mode = False; self.grid = True; self.source = "blank"; self.cal_guess = False
+        self.scale_src = None          # ที่มาของสเกล: full / match / grid / calib / guess
+        self.overlay = None            # ภาพจับจอที่รู้ตำแหน่งบนแมพแล้ว (สำหรับซ้อนบนแมพเต็ม)
+        self.overlay_on = True; self._carry = None; self._full = None
+        self._an_token = None; self._analyzing = False; self.dl_card = None
         m = self.cfg.get("mode", "path")
         self.mode = m if m in ("path", "two") else "path"; self.prev_mode = self.mode
         self._photo = None; self._drag = None; self._last = None; self._press = None
@@ -370,6 +840,7 @@ class App:
         root.after(50, self.poll)
         root.after(80, self.load_map)
         root.after(2500, self.start_thumbs)
+        root.after(1500, self.maybe_prompt_maps)
         self._upd = None; self._upd_busy = False   # ("ready", tag) เมื่อโหลดเวอร์ชันใหม่เสร็จ
         self._dl = None; self._dl_cancel = False   # สถานะดาวน์โหลดภาพแมพ
         self.cleanup_old_exe()
@@ -399,9 +870,10 @@ class App:
         self.cfg["calib"].setdefault(self.res_key(), {})[self.map_name] = mpp
         self.save()
 
-    def apply_capture_scale(self):
+    def apply_capture_scale(self, ask=True):
         self.mpp, self.cal_guess = self.get_calib()
-        if not self.mpp:
+        self.scale_src = ("guess" if self.cal_guess else "calib") if self.mpp else None
+        if not self.mpp and ask:
             self.cal_mode = True; self.cal_pts = []
 
     # ---------- modes ----------
@@ -447,12 +919,15 @@ class App:
             self.cal_mode = False; self.cal_pts = []
             self.apply_capture_scale(); self.update()
         else:
+            self.overlay_on = self.overlay_on and bool(self.overlay and self.overlay["map"] == name)
             self.load_map()
 
     def load_map(self):
         name = self.map_name; self.cfg["map"] = name
         path = self.map_file()
         self._load_token = None
+        if path and self._full and self._full[0] == name and self.source != "full":
+            self.set_image(self._full[1], "full", self._full[2]); self.apply_carry(); return
         self.img = None; self._pyr = []; self._photo = None; self.W = self.H = 1000; self.source = "blank"
         self.mpp = self.km() * 1000 / self.W; self.grid = True; self.cal_mode = False
         if path and Image:
@@ -462,30 +937,31 @@ class App:
             def work():
                 try:
                     im = Image.open(path).convert("RGB")
-                    self.q.put(("img", (token, im, build_pyr(im))))
+                    self.q.put(("img", (token, im, build_pyr(im), name)))
                 except Exception as ex:
-                    self.q.put(("imgerr", (token, f"เปิดไฟล์แมพไม่ได้: {ex}")))
+                    self.q.put(("imgerr", (token, T("เปิดไฟล์แมพไม่ได้: {0}").format(ex))))
             threading.Thread(target=work, daemon=True).start()
         self.reset_view()
 
     def open_file(self):
-        if not Image: return self.flash("ต้องติดตั้ง Pillow ก่อน: pip install pillow")
+        if not Image: return self.flash(T("ต้องติดตั้ง Pillow ก่อน: pip install pillow"))
         p = filedialog.askopenfilename(filetypes=[("Images", "*.png *.jpg *.jpeg *.bmp *.webp")])
         if p:
             try: self.set_image(Image.open(p).convert("RGB"), "full")
-            except Exception as ex: self.flash(f"เปิดไฟล์ไม่ได้: {ex}")
+            except Exception as ex: self.flash(T("เปิดไฟล์ไม่ได้: {0}").format(ex))
 
     def capture(self):
-        if not Image: return self.flash("ต้องติดตั้ง Pillow ก่อน: pip install pillow")
+        if not Image: return self.flash(T("ต้องติดตั้ง Pillow ก่อน: pip install pillow"))
         self.root.withdraw(); self.root.after(150, self._grab)
 
     def _grab(self):
         try:
             im = ImageGrab.grab().convert("RGB")
         except Exception as ex:
-            self.show(); return self.flash(f"จับภาพไม่ได้: {ex}")
+            self.show(); return self.flash(T("จับภาพไม่ได้: {0}").format(ex))
         self.show()
         self.set_image(im, "capture")
+        self.analyze(im)
 
     def set_image(self, im, source, pyr=None):
         self._load_token = None  # ยกเลิกภาพแมพที่กำลังโหลดค้างอยู่ (ถ้ามี)
@@ -493,10 +969,10 @@ class App:
         self._pyr = pyr or build_pyr(im)
         self.cal_mode = False; self.cal_pts = []; self.cal_guess = False
         if source == "full":
-            self.mpp = self.km() * 1000 / self.W; self.grid = True
+            self.mpp = self.km() * 1000 / self.W; self.grid = True; self.scale_src = "full"
         else:
             self.grid = False
-            self.apply_capture_scale()
+            self.apply_capture_scale(ask=not self.can_analyze())
         self.reset_view()
 
     # ---------- view ----------
@@ -626,7 +1102,7 @@ class App:
         r = 6 * k
         c.create_oval(mx - r, my - r, mx + r, my + r, outline=SKY, width=2 * k, tags=tg)
         b = self.bearing((ax, ay), (mx, my))
-        txt = f"ทิศ {b:.0f}°" + (f" · {fmt(L / s * self.mpp)}" if self.mpp else "")
+        txt = T("ทิศ {0:.0f}°").format(b) + (f" · {fmt(L / s * self.mpp)}" if self.mpp else "")
         self._pill(mx + 16 * k, my + 18 * k, txt, "#06212e", SKY, F(9, True), tg, anchor="nw", padx=6, pady=2)
         if c.find_withtag("hud"): c.tag_lower(tg, "hud")
 
@@ -640,11 +1116,178 @@ class App:
             {"camera": self.capture, "fit": self.fit, "undo": self.undo, "clear": self.clear,
              "settings": self.toggle_settings, "min": self.minimize, "close": self.quit,
              "fullmap": self.back_to_full, "restart": self.restart, "dlmaps": self.download_maps,
-             "dlstop": self.stop_download}.get(name, lambda: None)()
+             "dlstop": self.stop_download, "ov": self.toggle_overlay, "rawcap": self.show_capture}.get(name, lambda: None)()
 
     def back_to_full(self):
         """หลังกดจับแมพ (F8) -> กลับไปหน้าปกติ (ภาพแมพเต็ม / กริด) ของแมพที่เลือก"""
+        if self.overlay_ready(): return self.show_on_full()
         if self.source != "full" or self.img is None: self.load_map()
+
+    # ---------- ภาพจับจอ: รู้แมพ/สเกลเอง + วางลงบนแมพเต็ม ----------
+    def can_analyze(self):
+        return np is not None and ImageFilter is not None and bool(self.cfg.get("auto_detect", True))
+
+    def load_match(self, name):
+        """ภาพแมพขาวดำย่อสำหรับเทียบ (สร้างครั้งแรกแล้วเก็บไว้ที่ maps/_thumbs)"""
+        p = match_cache_path(name)
+        try:
+            if os.path.exists(p): return Image.open(p).convert("L")
+            src = self.map_file(name)
+            if not src: return None
+            g = make_match_image(Image.open(src), KM[name])
+            os.makedirs(THUMB_DIR, exist_ok=True); g.save(p)
+            return g
+        except Exception:
+            return None
+
+    def analyze(self, im):
+        self.overlay = None
+        if not self.can_analyze(): return
+        token = self._an_token = object(); self._analyzing = True
+        maps = [(n, km) for n, km in MAPS if self.map_file(n)]
+        cal = self.cfg["calib"].get(f"{im.width}x{im.height}", {})
+        extra = [1000 / v for v in cal.values() if isinstance(v, (int, float)) and v > 0]
+
+        def work():
+            try: r = analyze_capture(im, maps, self.load_match, extra)
+            except Exception:
+                log_error(*sys.exc_info()); r = None
+            self.q.put(("an", (token, im, r)))
+        threading.Thread(target=work, daemon=True).start()
+        self.draw_hud()
+
+    def on_analysis(self, val):
+        token, im, r = val
+        if token is not self._an_token: return
+        self._analyzing = False
+        if self.source != "capture" or self.img is not im:
+            return self.draw_hud()
+        m = r.get("match") if r else None
+        g = r.get("grid") if r else None
+        if m:
+            if m["map"] != self.map_name:
+                self.map_name = self.jump_edit = self.cfg["map"] = m["map"]
+                if self.panel: self.load_jump_vars()
+            self.mpp = m["mpp"]; self.cal_guess = False; self.cal_mode = False; self.cal_pts = []
+            self.scale_src = "match"
+            self.overlay = {"img": im, "map": m["map"], "mpp": m["mpp"], "ox": m["ox"], "oy": m["oy"],
+                            "view": r.get("view") or (0, 0, im.width, im.height)}
+            self.overlay_on = True
+            self.flash(T("ตรวจพบแมพ {0} · ปรับสเกลอัตโนมัติแล้ว").format(m['map']), warn=False)
+            if self.cfg.get("auto_overlay", True) and self.map_file(m["map"]):
+                return self.show_on_full()
+        elif g:
+            pkm = g["period"] * (10 if g["fine"] else 1)
+            self.mpp = 1000 / pkm; self.cal_guess = False; self.cal_mode = False; self.cal_pts = []
+            self.scale_src = "grid"
+            self.flash(T("ปรับสเกลจากเส้นกริดแล้ว (1 กม. = {0:.0f} px) — ถ้าไม่ตรงกด {1}").format(pkm, self.kname('cal')), warn=False)
+        elif not self.mpp:
+            self.cal_mode = True; self.cal_pts = []
+            self.flash(T("หาเส้นกริดในภาพไม่เจอ — ปรับสเกลเองโดยคลิก 2 จุดที่รู้ระยะ"))
+        self.update()
+
+    def overlay_ready(self):
+        ov = self.overlay
+        return bool(ov and self.source == "capture" and self.img is ov["img"] and self.map_file(ov["map"]))
+
+    def overlay_here(self):
+        ov = self.overlay
+        return bool(ov and self.source == "full" and self.img is not None and ov["map"] == self.map_name)
+
+    def _annots(self, f):
+        return ([f(p) for p in self.pts], [f(p) for p in self.plane], f(self.target) if self.target else None)
+
+    def show_on_full(self):
+        """ภาพจับจอ -> ภาพแมพเต็ม (คมกว่า) ซ้อนภาพจับไว้ตรงตำแหน่งจริง พร้อมย้ายจุด/เส้นบินที่วัดไว้ไปด้วย"""
+        ov = self.overlay
+        if not ov: return self.load_map()
+        mpp, ox, oy = ov["mpp"], ov["ox"], ov["oy"]
+        tom = lambda p: (ox + p[0] * mpp, oy + p[1] * mpp)  # พิกเซลภาพจับ -> เมตรบนแมพ
+        x0, y0, x1, y1 = ov["view"]
+        self._carry = {"a": self._annots(tom), "view": (*tom((x0, y0)), *tom((x1, y1)))}
+        self.overlay_on = True
+        self.map_name = self.jump_edit = self.cfg["map"] = ov["map"]
+        if self.panel: self.load_jump_vars()
+        self.load_map()
+
+    def apply_carry(self):
+        c, self._carry = self._carry, None
+        if not c or self.source != "full": return
+        fpm = self.W / (self.km() * 1000)
+        f = lambda p: (p[0] * fpm, p[1] * fpm)
+        pts, plane, target = c["a"]
+        self.pts = [f(p) for p in pts]; self.plane = [f(p) for p in plane]; self.target = f(target) if target else None
+        vx0, vy0 = [max(0.0, v * fpm) for v in c["view"][:2]]
+        vx1, vy1 = min(self.W, c["view"][2] * fpm), min(self.H, c["view"][3] * fpm)
+        if vx1 - vx0 > 10 and vy1 - vy0 > 10:
+            cw, ch = max(self.cv.winfo_width(), 50), max(self.cv.winfo_height(), 50)
+            self.s = min(cw / (vx1 - vx0), ch / (vy1 - vy0)) * 0.98
+            self.tx = cw / 2 - (vx0 + vx1) / 2 * self.s; self.ty = ch / 2 - (vy0 + vy1) / 2 * self.s
+            self._auto_fit = False
+        self.update()
+
+    def show_capture(self):
+        """กลับไปดูภาพจับจอเต็มๆ (ย้ายจุด/เส้นที่วัดไว้กลับมาด้วย)"""
+        ov = self.overlay
+        if not ov: return
+        if self.source == "full":
+            fpm = self.W / (self.km() * 1000); mpp, ox, oy = ov["mpp"], ov["ox"], ov["oy"]
+            a = self._annots(lambda p: ((p[0] / fpm - ox) / mpp, (p[1] / fpm - oy) / mpp))
+        else:
+            a = self._annots(lambda p: p)
+        self.set_image(ov["img"], "capture")
+        self.mpp = ov["mpp"]; self.cal_guess = False; self.cal_mode = False; self.scale_src = "match"
+        self.pts, self.plane, self.target = list(a[0]), list(a[1]), a[2]
+        self.update()
+
+    def toggle_overlay(self):
+        self.overlay_on = not self.overlay_on; self.render()
+
+    def set_overlay_alpha(self, v, final=False):
+        self.cfg["overlay_alpha"] = round(v, 2)
+        if self.panel: self.lbl_ov_alpha.config(text=f"{round(v * 100)}%")
+        if final: self.render(); self.save()
+        else: self.request_render(fast=True)
+
+    def _draw_overlay(self, region, mx0, my0, fast):
+        ov = self.overlay; s = self.s
+        fpm = self.W / (self.km() * 1000); a = ov["mpp"] * fpm  # พิกเซลแมพเต็มต่อพิกเซลภาพจับ
+        X0, Y0 = ov["ox"] * fpm, ov["oy"] * fpm
+        vx0, vy0, vx1, vy1 = ov["view"]
+        dw, dh = region.size
+        ix0, iy0 = max(X0 + vx0 * a, mx0, 0), max(Y0 + vy0 * a, my0, 0)
+        ix1, iy1 = min(X0 + vx1 * a, mx0 + dw / s, self.W), min(Y0 + vy1 * a, my0 + dh / s, self.H)
+        px0, py0 = round((ix0 - mx0) * s), round((iy0 - my0) * s)
+        pw, ph = min(dw - px0, round((ix1 - ix0) * s)), min(dh - py0, round((iy1 - iy0) * s))
+        if pw < 2 or ph < 2: return
+        box = ((ix0 - X0) / a, (iy0 - Y0) / a, (ix1 - X0) / a, (iy1 - Y0) / a)
+        part = ov["img"].resize((pw, ph), Image.NEAREST if fast else Image.BILINEAR, box=box)
+        al = float(self.cfg.get("overlay_alpha", 0.75))
+        if al < 1: part = Image.blend(region.crop((px0, py0, px0 + pw, py0 + ph)), part, al)
+        region.paste(part, (px0, py0))
+
+    # ---------- ภาพแมพยังไม่มี: ถามตอนเปิดครั้งแรก ----------
+    def maybe_prompt_maps(self):
+        miss = self.missing_maps()
+        if not miss or self.cfg.get("maps_prompted") or not Image or self._dl or self.dl_card: return
+        k = self.k
+        card = self.dl_card = tk.Frame(self.root, bg=PANEL, highlightthickness=1, highlightbackground=LINE)
+        tk.Label(card, text=T("ยังไม่มีภาพแมพ"), bg=PANEL, fg=TEXT, font=F(14, True)).pack(
+            anchor="w", padx=int(20 * k), pady=(int(18 * k), int(4 * k)))
+        tk.Label(card, text=T("โหลดภาพแมพทางการของ PUBG (8192×8192) เพื่อดูแมพแบบคมชัด\nและให้โปรแกรมรู้เองว่าภาพที่จับเป็นแมพไหน พร้อมวางลงบนแมพเต็ม\nโหลดครั้งเดียว เก็บไว้ในโฟลเดอร์ maps ข้างโปรแกรม"),
+                 bg=PANEL, fg=MUTED, font=F(10), justify="left").pack(anchor="w", padx=int(20 * k))
+        row = tk.Frame(card, bg=PANEL); row.pack(fill="x", padx=int(20 * k), pady=(int(14 * k), int(18 * k)))
+
+        def go(names):
+            self.cfg["maps_prompted"] = True; self.save()
+            card.destroy(); self.dl_card = None
+            if names: self.download_maps(names)
+        self.mkbtn(row, T("โหลดทุกแมพ (≈ {0} MB)").format(len(miss) * 100), lambda: go(miss), primary=True).pack(side="left")
+        if self.map_name in miss and len(miss) > 1:
+            self.mkbtn(row, T("เฉพาะ {0} (≈ 100 MB)").format(self.map_name), lambda: go([self.map_name]), bg=HOVER).pack(
+                side="left", padx=(int(6 * k), 0))
+        self.mkbtn(row, T("ไว้ทีหลัง"), lambda: go([]), bg=HOVER).pack(side="left", padx=(int(6 * k), 0))
+        card.place(relx=0.5, rely=0.5, anchor="center"); card.lift()
 
     # ---------- keys ----------
     def on_key(self, e):
@@ -673,9 +1316,9 @@ class App:
                 try: real = float(self.cal_m.get())
                 except ValueError: real = 1000
                 if u > 0 and real > 0:
-                    self.mpp = real / u; self.cal_guess = False
+                    self.mpp = real / u; self.cal_guess = False; self.scale_src = "calib"
                     if self.source == "capture": self.set_calib(self.mpp)
-                    self.flash(f"บันทึกสเกลแล้ว: 1 พิกเซล = {self.mpp:.2f} ม. ({self.map_name})", warn=False)
+                    self.flash(T("บันทึกสเกลแล้ว: 1 พิกเซล = {0:.2f} ม. ({1})").format(self.mpp, self.map_name), warn=False)
                 self.cal_mode = False; self.cal_pts = []
         elif self.mode == "plane":
             self.plane.append((x, y))
@@ -797,9 +1440,9 @@ class App:
     def notes(self):
         warn = []
         if self.hk_bad:
-            warn.append("ตั้งปุ่มลัดไม่ได้ (มีโปรแกรมอื่นใช้อยู่): " + ", ".join(self.hk_bad))
+            warn.append(T("ตั้งปุ่มลัดไม่ได้ (มีโปรแกรมอื่นใช้อยู่): ") + ", ".join(self.hk_bad))
         if IS_WIN and not ADMIN:
-            warn.append("ไม่ได้รันแบบ admin — ปุ่มลัดจะไม่ทำงานตอนอยู่ใน PUBG · ปิดแล้วเปิดใหม่ กด Yes ที่ UAC")
+            warn.append(T("ไม่ได้รันแบบ admin — ปุ่มลัดจะไม่ทำงานตอนอยู่ใน PUBG · ปิดแล้วเปิดใหม่ กด Yes ที่ UAC"))
         flash = None
         if self._flash and time.time() < self._flash[1]:
             flash = self._flash
@@ -807,16 +1450,20 @@ class App:
             warn.append(self._dl)
         cap = self.cfg["hotkeys"].get("capture") or "-"
         if self._load_token:
-            hint = f"กำลังโหลดภาพแมพ {self.map_name}…"
+            hint = T("กำลังโหลดภาพแมพ {0}…").format(self.map_name)
         elif self.source == "capture":
-            hint = f"ภาพจับจอ {self.W}×{self.H} · {self.map_name}"
-            if not self.mpp: hint += f" · ยังไม่ได้ปรับสเกล ({self.kname('cal')})"
-            elif self.cal_guess: hint += f" · สเกลคำนวณจากแมพอื่น ถ้าไม่ตรงกด {self.kname('cal')}"
-            hint += f" · กด {self.kname('full_map')} กลับแมพเต็ม"
+            hint = T("ภาพจับจอ {0}×{1} · {2}").format(self.W, self.H, self.map_name)
+            if self._analyzing: hint += T(" · กำลังหาแมพและสเกล…")
+            elif self.scale_src == "match": hint += T(" · รู้แมพและสเกลอัตโนมัติ")
+            elif self.scale_src == "grid": hint += T(" · สเกลจากเส้นกริด ถ้าไม่ตรงกด {0}").format(self.kname('cal'))
+            elif not self.mpp: hint += T(" · ยังไม่ได้ปรับสเกล ({0})").format(self.kname('cal'))
+            elif self.cal_guess: hint += T(" · สเกลคำนวณจากแมพอื่น ถ้าไม่ตรงกด {0}").format(self.kname('cal'))
+            hint += T(" · กด {0} กลับแมพเต็ม").format(self.kname('full_map'))
         elif self.source == "full":
-            hint = f"{self.map_name} · {self.km()}×{self.km()} กม. · กด {cap} ในเกมเพื่อจับแมพ"
+            hint = T("{0} · {1}×{2} กม. · กด {3} ในเกมเพื่อจับแมพ").format(self.map_name, self.km(), self.km(), cap)
+            if self.overlay_here(): hint = T("{0} · ซ้อนภาพจับจอไว้แล้ว · กด {1} จับใหม่").format(self.map_name, cap)
         else:
-            hint = f"{self.map_name} · กริดเปล่า · กด {cap} ในเกมเพื่อจับแมพ"
+            hint = T("{0} · กริดเปล่า · กด {1} ในเกมเพื่อจับแมพ").format(self.map_name, cap)
         return warn, flash, hint
 
     # ---------- rendering ----------
@@ -874,6 +1521,8 @@ class App:
             mx0, my0 = x0, y0
             dw, dh = max(1, round((x1 - x0) * s)), max(1, round((y1 - y0) * s))
             region = Image.new("RGB", (dw, dh), BLANK)
+        if self.overlay_on and self.overlay_here():
+            self._draw_overlay(region, mx0, my0, fast)
         if self.grid and self.mpp:
             self._draw_grid(region, mx0, my0)
         if self._photo is not None and (self._photo.width(), self._photo.height()) == (dw, dh):
@@ -944,7 +1593,7 @@ class App:
                 rd = self.jparams()["dive"] / self.mpp * s
                 c.create_oval(gx - rd, gy - rd, gx + rd, gy + rd, outline="#ffb3b5", width=1.5 * k, dash=(6, 4), tags=tg)
                 if rd > 34 * k:
-                    self._pill(gx, gy - rd, f"ดิ่งตรงลง {fmt(self.jparams()['dive'])}", "#3a0d10", "#ffb3b5", F(8, True), tg,
+                    self._pill(gx, gy - rd, T("ดิ่งตรงลง {0}").format(fmt(self.jparams()['dive'])), "#3a0d10", "#ffb3b5", F(8, True), tg,
                                padx=6, pady=1)
             if jc:
                 rD = jc["D"] / self.mpp * s
@@ -956,7 +1605,7 @@ class App:
                 c.create_line(X(jx), Y(jy), gx, gy, fill=DANGER, width=2.5 * k, dash=(10, 6), tags=tg)
                 r = 9 * k
                 c.create_oval(X(jx) - r, Y(jy) - r, X(jx) + r, Y(jy) + r, fill=SKY, outline="white", width=2.5 * k, tags=tg)
-                self._pill(X(jx) - nx * 28 * k, Y(jy) - ny * 28 * k, f"กระโดดตรงนี้ · ไป {fmt(jc['glide'])}",
+                self._pill(X(jx) - nx * 28 * k, Y(jy) - ny * 28 * k, T("กระโดดตรงนี้ · ไป {0}").format(fmt(jc['glide'])),
                            "#06212e", SKY, F(10, True), tg)
                 if math.hypot(X(jx) - gx, Y(jy) - gy) > 170 * k:
                     self._pill((X(jx) + gx) / 2, (Y(jy) + gy) / 2, fmt(jc["glide"]), "white", DANGER, F(10, True), tg)
@@ -964,7 +1613,7 @@ class App:
                 c.create_oval(gx - rr * k, gy - rr * k, gx + rr * k, gy + rr * k, outline="#0d1014", width=(w + 2) * k, tags=tg)
                 c.create_oval(gx - rr * k, gy - rr * k, gx + rr * k, gy + rr * k, outline=DANGER, width=w * k, tags=tg)
             c.create_oval(gx - 2 * k, gy - 2 * k, gx + 2 * k, gy + 2 * k, fill="white", outline="", tags=tg)
-            self._pill(gx + nx * 30 * k, gy + ny * 30 * k, "จุดโดด", "white", DANGER, F(9, True), tg)
+            self._pill(gx + nx * 30 * k, gy + ny * 30 * k, T("จุดโดด"), "white", DANGER, F(9, True), tg)
 
         # เส้นวัด
         P = [(X(x), Y(y)) for x, y in self.pts]
@@ -990,55 +1639,55 @@ class App:
         if cw < 50: return
         k = self.k; P = 12 * k; tg = "hud"
         frameless = bool(self.cfg.get("frameless")) and IS_WIN
-        T = lambda *a, **kw: c.create_text(*a, tags=tg, **kw)
+        TX = lambda *a, **kw: c.create_text(*a, tags=tg, **kw)
 
         # 1) การ์ดระยะ (มุมซ้ายบน)
         p = self.pts
         total = sum(self.dist(p[i - 1], p[i]) for i in range(1, len(p)))
         x, y = P, P
-        items = [T(x + 16 * k, y + 12 * k, text="ระยะรวม", anchor="nw", fill=MUTED, font=F(9))]
+        items = [TX(x + 16 * k, y + 12 * k, text=T("ระยะรวม"), anchor="nw", fill=MUTED, font=F(9))]
         yy = c.bbox(items[-1])[3]
-        items.append(T(x + 14 * k, yy - 2 * k, text=fmt(total) if self.mpp else "–", anchor="nw", fill=TEXT, font=F(24, True)))
+        items.append(TX(x + 14 * k, yy - 2 * k, text=fmt(total) if self.mpp else "–", anchor="nw", fill=TEXT, font=F(24, True)))
         yy = c.bbox(items[-1])[3]
         if len(p) > 1:
             b = self.bearing(p[-2], p[-1])
-            items.append(T(x + 16 * k, yy, anchor="nw", fill=TEXT, font=F(10, True),
-                           text=f"ช่วงล่าสุด  {fmt(self.dist(p[-2], p[-1]))}   ·   {round(b)}° {DIRS[round(b / 45) % 8]}"))
+            items.append(TX(x + 16 * k, yy, anchor="nw", fill=TEXT, font=F(10, True),
+                           text=T("ช่วงล่าสุด  {0}   ·   {1}° {2}").format(fmt(self.dist(p[-2], p[-1])), round(b), DIRS[round(b / 45) % 8])))
         elif self.mpp:
-            items.append(T(x + 16 * k, yy, anchor="nw", fill=MUTED, font=F(9), text="คลิกบนแมพเพื่อเริ่มวัด"))
+            items.append(TX(x + 16 * k, yy, anchor="nw", fill=MUTED, font=F(9), text=T("คลิกบนแมพเพื่อเริ่มวัด")))
         else:
-            items.append(T(x + 16 * k, yy, anchor="nw", fill=ACCENT, font=F(9, True), text=f"ต้องปรับสเกลก่อน ({self.kname('cal')})"))
+            items.append(TX(x + 16 * k, yy, anchor="nw", fill=ACCENT, font=F(9, True), text=T("ต้องปรับสเกลก่อน ({0})").format(self.kname('cal'))))
         if len(self.plane) == 2 and self.mpp:
             yy = c.bbox(items[-1])[3] + 2 * k
             b = self.bearing(*self.plane)
-            t = f"เส้นบิน มุ่ง {round(b)}° {DIRS[round(b / 45) % 8]}"
-            items.append(T(x + 16 * k, yy, anchor="nw", fill=SKY, font=F(10, True), text=t))
+            t = T("เส้นบิน มุ่ง {0}° {1}").format(round(b), DIRS[round(b / 45) % 8])
+            items.append(TX(x + 16 * k, yy, anchor="nw", fill=SKY, font=F(10, True), text=t))
             if not self.target:
-                items.append(T(x + 16 * k, c.bbox(items[-1])[3], anchor="nw", fill=MUTED, font=F(9),
-                               text=f"{self.kname('target_click', 'mouse')} ที่จุดที่จะลง = คำนวณจุดกระโดด"))
+                items.append(TX(x + 16 * k, c.bbox(items[-1])[3], anchor="nw", fill=MUTED, font=F(9),
+                               text=T("{0} ที่จุดที่จะลง = คำนวณจุดกระโดด").format(self.kname('target_click', 'mouse'))))
         if self.target:
             jc = self.jump_calc()
             yy = c.bbox(items[-1])[3] + 6 * k
             c_ = c.create_line(x + 16 * k, yy, x + 200 * k - 16 * k, yy, fill=LINE, tags=tg); items.append(c_)
-            items.append(T(x + 16 * k, yy + 6 * k, anchor="nw", fill="#ff8a8d", font=F(10, True), text="จุดโดด"))
+            items.append(TX(x + 16 * k, yy + 6 * k, anchor="nw", fill="#ff8a8d", font=F(10, True), text=T("จุดโดด")))
             yy = c.bbox(items[-1])[3]
             if not jc:
-                lines = [(f"วาดเส้นบินก่อน (กด {self.kname('mode_plane')}) เพื่อคำนวณจุดกระโดด", MUTED)] if self.mpp else [(f"ต้องปรับสเกลก่อน ({self.kname('cal')})", ACCENT)]
+                lines = [(T("วาดเส้นบินก่อน (กด {0}) เพื่อคำนวณจุดกระโดด").format(self.kname('mode_plane')), MUTED)] if self.mpp else [(T("ต้องปรับสเกลก่อน ({0})").format(self.kname('cal')), ACCENT)]
             elif jc["back"] > 0:
-                lines = [(f"ห่างเส้นบิน {fmt(jc['perp'])}", TEXT),
-                         (f"กระโดดก่อนถึงจุดใกล้สุด {fmt(jc['back'])}", SKY),
-                         (f"= ตอนจุดโดดห่าง {fmt(jc['D'])} ({self.map_name})", MUTED),
-                         (f"ดิ่ง {jc['speed']:g} กม./ชม. (ก้มกล้องลง + W)", ACCENT),
-                         (f"ดิ่งตรงลงเมื่อเหลือ {fmt(jc['dive'])}", "#ffb3b5")]
+                lines = [(T("ห่างเส้นบิน {0}").format(fmt(jc['perp'])), TEXT),
+                         (T("กระโดดก่อนถึงจุดใกล้สุด {0}").format(fmt(jc['back'])), SKY),
+                         (T("= ตอนจุดโดดห่าง {0} ({1})").format(fmt(jc['D']), self.map_name), MUTED),
+                         (T("ดิ่ง {0:g} กม./ชม. (ก้มกล้องลง + W)").format(jc['speed']), ACCENT),
+                         (T("ดิ่งตรงลงเมื่อเหลือ {0}").format(fmt(jc['dive'])), "#ffb3b5")]
             else:
-                lines = [(f"ห่างเส้นบิน {fmt(jc['perp'])} (เกินระยะโดด {fmt(jc['D'])})", TEXT),
-                         ("กระโดดที่จุดใกล้เส้นบินที่สุด แล้วร่อนไป", SKY),
-                         (f"ร่อน {jc['gspeed']:g} กม./ชม. (เงยกล้อง + W)", ACCENT),
-                         (f"จนเหลือ {fmt(jc['dive'])} แล้วดิ่งตรงลง", "#ffb3b5")]
+                lines = [(T("ห่างเส้นบิน {0} (เกินระยะโดด {1})").format(fmt(jc['perp']), fmt(jc['D'])), TEXT),
+                         (T("กระโดดที่จุดใกล้เส้นบินที่สุด แล้วร่อนไป"), SKY),
+                         (T("ร่อน {0:g} กม./ชม. (เงยกล้อง + W)").format(jc['gspeed']), ACCENT),
+                         (T("จนเหลือ {0} แล้วดิ่งตรงลง").format(fmt(jc['dive'])), "#ffb3b5")]
                 if jc["perp"] > jc["gmax"]:
-                    lines.append((f"ไกลเกิน {fmt(jc['gmax'])} — อาจร่อนไปไม่ถึง", WARN))
+                    lines.append((T("ไกลเกิน {0} — อาจร่อนไปไม่ถึง").format(fmt(jc['gmax'])), WARN))
             for text, col in lines:
-                items.append(T(x + 16 * k, yy, anchor="nw", fill=col, font=F(9 if col == MUTED else 10, col != MUTED), text=text))
+                items.append(TX(x + 16 * k, yy, anchor="nw", fill=col, font=F(9 if col == MUTED else 10, col != MUTED), text=text))
                 yy = c.bbox(items[-1])[3]
         bb = c.bbox(*items)
         x1, y1 = max(bb[2] + 16 * k, x + 200 * k), bb[3] + 12 * k
@@ -1047,11 +1696,13 @@ class App:
 
         # 2) แถบเครื่องมือ (มุมขวาบน)
         hk = self.cfg["hotkeys"]
-        btns = [("m:path", "หลายจุด", "text"), ("m:two", "2 จุด", "text"), ("m:plane", "เส้นบิน", "text"), None,
+        btns = [("m:path", T("หลายจุด"), "text"), ("m:two", T("2 จุด"), "text"), ("m:plane", T("เส้นบิน"), "text"), None,
                 ("camera", glyph("camera"), "icon"), ("fit", glyph("fit"), "icon"), ("undo", glyph("undo"), "icon"),
                 ("clear", glyph("clear"), "icon"), ("settings", glyph("settings"), "icon")]
-        if self.source == "capture":  # หลังกดจับแมพ: ปุ่มกลับไปหน้าปกติ
-            btns = [("fullmap", "← แมพเต็ม", "text"), None] + btns
+        if self.source == "capture":  # หลังกดจับแมพ: ปุ่มกลับไปหน้าปกติ / วางบนแมพเต็ม
+            btns = [("fullmap", T("วางบนแมพเต็ม") if self.overlay_ready() else T("← แมพเต็ม"), "text"), None] + btns
+        elif self.overlay_here():
+            btns = [("rawcap", T("← ภาพจับจอ"), "text"), ("ov", T("ภาพจับ"), "text"), None] + btns
         if frameless:
             btns += [None, ("move", glyph("move"), "icon"), ("min", glyph("min"), "icon"), ("close", glyph("close"), "icon")]
         ib, sep, bh, ip = 34 * k, 9 * k, 32 * k, 5 * k
@@ -1067,7 +1718,7 @@ class App:
                 c.create_line(xx + w / 2, by0 + ip + 7 * k, xx + w / 2, by1 - ip - 7 * k, fill=LINE, width=1, tags=tg)
                 xx += w; continue
             name, label, kind = b
-            active = name == "m:" + self.mode or (name == "settings" and self.panel_open)
+            active = name == "m:" + self.mode or (name == "settings" and self.panel_open) or (name == "ov" and self.overlay_on)
             hov = self._hover == name
             fg = TEXT if kind == "text" else "#c9d1da"
             if active:
@@ -1076,20 +1727,23 @@ class App:
                 rrect(c, xx, by0 + ip, xx + w, by0 + ip + bh, 8 * k, fill=DANGER if name == "close" else HOVER,
                       outline="", tags=tg)
                 fg = "white"
-            T(xx + w / 2, by0 + ip + bh / 2, text=label, fill=fg,
+            TX(xx + w / 2, by0 + ip + bh / 2, text=label, fill=fg,
               font=(ICON, 11) if kind == "icon" and ICON else (F(12) if kind == "icon" else F(10, True)))
             self._hits.append((xx, by0 + ip, xx + w, by0 + ip + bh, name))
             if hov: tipx = xx + w / 2
             xx += w
         kn = self.kname
-        tips = {"m:path": f"วัดหลายจุด ({kn('mode_path')})", "m:two": f"วัด 2 จุด ({kn('mode_two')})",
-                "m:plane": f"วาดเส้นเครื่องบิน ({kn('mode_plane')})",
-                "camera": f"จับภาพแมพจากจอ ({hk.get('capture') or 'ไม่มีปุ่มลัด'})", "fit": f"พอดีจอ ({kn('fit')})",
-                "undo": f"ย้อน ({kn('undo')} / {kn('undo_click', 'mouse')})", "clear": f"ล้างจุด ({kn('escape')})",
-                "settings": f"ตั้งค่า ({kn('settings')})", "fullmap": f"กลับไปภาพแมพเต็ม {self.map_name} ({kn('full_map')})",
-                "move": "ลากเพื่อย้ายหน้าต่าง · ดับเบิลคลิก = เต็มจอ", "min": "ย่อหน้าต่าง", "close": "ปิดโปรแกรม"}
+        tips = {"m:path": T("วัดหลายจุด ({0})").format(kn('mode_path')), "m:two": T("วัด 2 จุด ({0})").format(kn('mode_two')),
+                "m:plane": T("วาดเส้นเครื่องบิน ({0})").format(kn('mode_plane')),
+                "camera": T("จับภาพแมพจากจอ ({0})").format(hk.get('capture') or T("ไม่มีปุ่มลัด")), "fit": T("พอดีจอ ({0})").format(kn('fit')),
+                "undo": T("ย้อน ({0} / {1})").format(kn('undo'), kn('undo_click', 'mouse')), "clear": T("ล้างจุด ({0})").format(kn('escape')),
+                "settings": T("ตั้งค่า ({0})").format(kn('settings')),
+                "fullmap": (T("วางภาพจับลงบนภาพแมพเต็ม {0} ({1})").format(self.map_name, kn('full_map')) if self.overlay_ready()
+                            else T("กลับไปภาพแมพเต็ม {0} ({1})").format(self.map_name, kn('full_map'))),
+                "rawcap": T("ดูภาพจับจอเต็มๆ"), "ov": T("แสดง/ซ่อนภาพจับจอที่ซ้อนบนแมพ"),
+                "move": T("ลากเพื่อย้ายหน้าต่าง · ดับเบิลคลิก = เต็มจอ"), "min": T("ย่อหน้าต่าง"), "close": T("ปิดโปรแกรม")}
         if tipx is not None and self._hover in tips and not self.panel_open:
-            t = T(tipx, by1 + 10 * k, text=tips[self._hover], anchor="n", fill=TEXT, font=F(9))
+            t = TX(tipx, by1 + 10 * k, text=tips[self._hover], anchor="n", fill=TEXT, font=F(9))
             tb = c.bbox(t); shift = min(0, cw - P - (tb[2] + 8 * k))
             c.move(t, shift, 0); tb = c.bbox(t)
             r = rrect(c, tb[0] - 8 * k, tb[1] - 4 * k, tb[2] + 8 * k, tb[3] + 4 * k, 6 * k, fill="#000000", outline="", tags=tg)
@@ -1098,10 +1752,9 @@ class App:
         # 3) แถบแนะนำกลางจอ (ปรับสเกล / เส้นบิน)
         msg = None
         if self.cal_mode:
-            msg = (f"ปรับสเกล: คลิกจุดที่ {len(self.cal_pts) + 1}/2  ·  2 จุดที่ห่างกัน {self.cal_m.get()} ม. "
-                   f"(เช่นเส้นกริดใหญ่ 2 เส้นที่ติดกัน)  ·  {self.kname('escape')} ยกเลิก", ACCENT, ON_ACCENT)
+            msg = (T("ปรับสเกล: คลิกจุดที่ {0}/2  ·  2 จุดที่ห่างกัน {1} ม. (เช่นเส้นกริดใหญ่ 2 เส้นที่ติดกัน)  ·  {2} ยกเลิก").format(len(self.cal_pts) + 1, self.cal_m.get(), self.kname('escape')), ACCENT, ON_ACCENT)
         elif self.mode == "plane":
-            msg = (f"เส้นบิน: คลิกจุดที่ {len(self.plane) + 1}/2 บนเส้นเครื่องบิน  ·  จุดแรก = ด้านที่เครื่องบินมา",
+            msg = (T("เส้นบิน: คลิกจุดที่ {0}/2 บนเส้นเครื่องบิน  ·  จุดแรก = ด้านที่เครื่องบินมา").format(len(self.plane) + 1),
                    SKY, "#06212e")
         if msg:
             self._pill(cw / 2, by1 + (40 if self._hover in tips else 18) * k, msg[0], msg[2], msg[1], F(10, True), tg,
@@ -1114,7 +1767,7 @@ class App:
         lines.append((f"{hint}  ·  v{VERSION}", MUTED))
         wrap = min(480 * k, cw * 0.55); yb = ch - P - 9 * k; its = []
         for text, col in reversed(lines):
-            t = T(P + 12 * k, yb, text=text, anchor="sw", fill=col, font=F(9, col != MUTED), width=wrap)
+            t = TX(P + 12 * k, yb, text=text, anchor="sw", fill=col, font=F(9, col != MUTED), width=wrap)
             its.append(t); yb = c.bbox(t)[1] - 3 * k
         nb = c.bbox(*its)
         r = rrect(c, P, nb[1] - 8 * k, nb[2] + 12 * k, ch - P, 10 * k, fill=HUD, outline=LINE, tags=tg)
@@ -1123,13 +1776,13 @@ class App:
         # ปุ่มด่วน (อัปเดตพร้อม / โหลดภาพแมพ) เหนือกล่องสถานะ
         pills = []
         if self._upd and self._upd[0] == "ready":
-            pills.append(("restart", f"⟳  รีสตาร์ทเพื่อใช้เวอร์ชันใหม่ {self._upd[1]}", ACCENT, ON_ACCENT))
+            pills.append(("restart", T("⟳  รีสตาร์ทเพื่อใช้เวอร์ชันใหม่ {0}").format(self._upd[1]), ACCENT, ON_ACCENT))
         if self._dl:
-            pills.append(("dlstop", "■  หยุดโหลดภาพแมพ", HOVER, TEXT))
+            pills.append(("dlstop", T("■  หยุดโหลดภาพแมพ"), HOVER, TEXT))
         else:
             miss = self.missing_maps()
             if miss and Image:
-                pills.append(("dlmaps", f"⬇  โหลดภาพแมพทางการ ({len(miss)} แมพ ≈ {len(miss) * 100} MB)", HOVER, TEXT))
+                pills.append(("dlmaps", T("⬇  โหลดภาพแมพทางการ ({0} แมพ ≈ {1} MB)").format(len(miss), len(miss) * 100), HOVER, TEXT))
         yb = nb[1] - 16 * k
         for name, text, bg, fg in pills:
             hov = self._hover == name
@@ -1145,7 +1798,7 @@ class App:
             nice = max(n * e10 for n in (1, 2, 5) if n * e10 <= target)
             px = nice * self.s / self.mpp
             xr = cw - P - (16 * k if frameless else 0) - 12 * k; xl = xr - px; yl = ch - P - 9 * k
-            t = T((xl + xr) / 2, yl - 6 * k, text=fmt(nice), anchor="s", fill=TEXT, font=F(9, True))
+            t = TX((xl + xr) / 2, yl - 6 * k, text=fmt(nice), anchor="s", fill=TEXT, font=F(9, True))
             l1 = c.create_line(xl, yl - 5 * k, xl, yl, xr, yl, xr, yl - 5 * k, fill=TEXT, width=2 * k, tags=tg)
             tb = c.bbox(t)
             r = rrect(c, xl - 12 * k, tb[1] - 6 * k, xr + 12 * k, ch - P, 10 * k, fill=HUD, outline=LINE, tags=tg)
@@ -1200,13 +1853,13 @@ class App:
         k = self.k
         p = self.panel = tk.Frame(self.root, bg=PANEL, highlightthickness=1, highlightbackground=LINE)
         head = tk.Frame(p, bg=PANEL); head.pack(fill="x", padx=int(16 * k), pady=(int(12 * k), int(8 * k)))
-        tk.Label(head, text="ตั้งค่า", bg=PANEL, fg=TEXT, font=F(14, True)).pack(side="left")
+        tk.Label(head, text=T("ตั้งค่า"), bg=PANEL, fg=TEXT, font=F(14, True)).pack(side="left")
         tk.Label(head, text=f"v{VERSION}", bg=HOVER, fg=MUTED, font=F(9, True), padx=int(6 * self.k)).pack(
             side="left", padx=int(8 * self.k), pady=(int(4 * self.k), 0))
         self.mkbtn(head, glyph("close"), lambda: self.toggle_settings(False), icon=True, bg=PANEL).pack(side="right")
         tabs = tk.Frame(p, bg=CARD); tabs.pack(fill="x", padx=int(16 * k), pady=(0, int(4 * k)))
         self.tab_lbls = {}
-        for key, txt in (("map", "แมพ"), ("jump", "การโดด"), ("keys", "ปุ่มลัด"), ("gen", "ทั่วไป")):
+        for key, txt in (("map", T("แมพ")), ("jump", T("การโดด")), ("keys", T("ปุ่มลัด")), ("gen", T("ทั่วไป"))):
             l = tk.Label(tabs, text=txt, bg=CARD, fg=MUTED, font=F(10, True), pady=int(6 * k), cursor="hand2")
             l.pack(side="left", fill="x", expand=True, padx=int(3 * k), pady=int(3 * k))
             l.bind("<Button-1>", lambda e, key=key: self.show_tab(key)); self.tab_lbls[key] = l
@@ -1230,7 +1883,7 @@ class App:
 
     def build_map_tab(self, parent):
         k = self.k; f = tk.Frame(parent, bg=PANEL)
-        self.section(f, "เลือกแมพ")
+        self.section(f, T("เลือกแมพ"))
         g = tk.Frame(f, bg=PANEL); g.pack(anchor="w")
         self.cards = {}; self.card_px = int(104 * k)
         for i, (name, _) in enumerate(MAPS):
@@ -1241,52 +1894,77 @@ class App:
             l.bind("<Leave>", lambda e: self.card_hover(None))
             self.cards[name] = l
         row = tk.Frame(f, bg=PANEL); row.pack(fill="x", pady=(int(10 * k), 0))
-        for i, (t, cmd) in enumerate((("จับภาพจากจอ", self.capture), ("ภาพแมพเต็ม", self.load_map),
-                                       ("เปิดไฟล์…", self.open_file))):
+        for i, (t, cmd) in enumerate(((T("จับภาพจากจอ"), self.capture), (T("ภาพแมพเต็ม"), self.load_map),
+                                       (T("เปิดไฟล์…"), self.open_file))):
             self.mkbtn(row, t, cmd).pack(side="left", fill="x", expand=True, padx=(0 if i == 0 else int(3 * k), 0))
         row2 = tk.Frame(f, bg=PANEL); row2.pack(fill="x", pady=(int(4 * k), 0))
         self.btn_dl = self.mkbtn(row2, "", lambda: self.stop_download() if self._dl else self.download_maps())
         self.btn_dl.pack(side="left", fill="x", expand=True)
+        self.btn_dl1 = self.mkbtn(row2, "", lambda: self.download_maps([self.map_name]))
         self.lbl_dl = tk.Label(f, text="", bg=PANEL, fg=MUTED, font=F(9), justify="left", wraplength=int(320 * k))
         self.lbl_dl.pack(anchor="w")
 
-        self.section(f, "สเกล")
+        self.section(f, T("สเกล"))
         box = tk.Frame(f, bg=CARD); box.pack(fill="x")
         self.lbl_scale = tk.Label(box, text="", bg=CARD, fg=TEXT, font=F(10), justify="left", anchor="w",
                                   wraplength=int(310 * k))
         self.lbl_scale.pack(fill="x", padx=int(12 * k), pady=(int(10 * k), int(8 * k)))
         r = tk.Frame(box, bg=CARD); r.pack(fill="x", padx=int(12 * k), pady=(0, int(12 * k)))
-        self.btn_cal = self.mkbtn(r, "ปรับสเกล", self.toggle_cal, bg=HOVER); self.btn_cal.pack(side="left")
-        tk.Label(r, text="ม.", bg=CARD, fg=MUTED, font=F(10)).pack(side="right")
+        self.btn_cal = self.mkbtn(r, T("ปรับสเกล"), self.toggle_cal, bg=HOVER); self.btn_cal.pack(side="left")
+        tk.Label(r, text=T("ม."), bg=CARD, fg=MUTED, font=F(10)).pack(side="right")
         tk.Entry(r, textvariable=self.cal_m, width=6, bg=PANEL, fg=TEXT, insertbackground=TEXT, relief="flat",
                  font=F(11, True), justify="center", highlightthickness=1, highlightbackground=LINE,
                  highlightcolor=ACCENT).pack(side="right", padx=(0, int(6 * k)), ipady=int(4 * k))
-        tk.Label(r, text="ระยะจริง", bg=CARD, fg=MUTED, font=F(10)).pack(side="right", padx=(0, int(6 * k)))
+        tk.Label(r, text=T("ระยะจริง"), bg=CARD, fg=MUTED, font=F(10)).pack(side="right", padx=(0, int(6 * k)))
 
-        self.lbl_jump_sec = self.section(f, "จุดโดด")
+        self.section(f, T("ภาพจับจอ (F8)"))
+        boxc = tk.Frame(f, bg=CARD); boxc.pack(fill="x")
+        self._swrow(boxc, T("รู้แมพและสเกลอัตโนมัติ"),
+                    T("หาเส้นกริดในภาพเพื่อคำนวณสเกล และเทียบกับภาพแมพเพื่อรู้ว่าเป็นแมพไหน (ต้องมีภาพแมพ)"),
+                    lambda: self.cfg["auto_detect"], lambda v: (self.cfg.__setitem__("auto_detect", bool(v)), self.save()))
+        self._swrow(boxc, T("วางภาพจับลงบนแมพเต็ม"),
+                    T("เมื่อรู้ตำแหน่งแล้ว จะแสดงบนภาพแมพเต็มที่คมกว่า โดยซ้อนภาพจับจอไว้ (ปุ่ม ← ภาพจับจอ เพื่อดูภาพเดิม)"),
+                    lambda: self.cfg["auto_overlay"], lambda v: (self.cfg.__setitem__("auto_overlay", bool(v)), self.save()))
+        ro = tk.Frame(boxc, bg=CARD); ro.pack(fill="x", padx=int(12 * k), pady=(int(2 * k), int(12 * k)))
+        tk.Label(ro, text=T("ความทึบภาพจับ"), bg=CARD, fg=MUTED, font=F(10)).pack(side="left")
+        self.lbl_ov_alpha = tk.Label(ro, text="", bg=CARD, fg=TEXT, font=F(10, True), width=4, anchor="e")
+        self.lbl_ov_alpha.pack(side="right")
+        self.slider_ov = Slider(ro, lambda: self.cfg["overlay_alpha"], self.set_overlay_alpha, k, CARD, int(160 * k))
+        self.slider_ov.pack(side="right", padx=(int(8 * k), int(6 * k)))
+
+        self.lbl_jump_sec = self.section(f, T("จุดโดด"))
         box3 = tk.Frame(f, bg=CARD); box3.pack(fill="x")
         self.lbl_jump_sum = tk.Label(box3, text="", bg=CARD, fg=TEXT, font=F(10), justify="left", anchor="w",
                                      wraplength=int(310 * k))
         self.lbl_jump_sum.pack(fill="x", padx=int(12 * k), pady=(int(10 * k), int(6 * k)))
         r3 = tk.Frame(box3, bg=CARD); r3.pack(fill="x", padx=int(12 * k), pady=(0, int(12 * k)))
-        self.mkbtn(r3, "ปรับค่าการโดด…", lambda: self.show_tab("jump"), bg=HOVER).pack(side="left")
+        self.mkbtn(r3, T("ปรับค่าการโดด…"), lambda: self.show_tab("jump"), bg=HOVER).pack(side="left")
 
-        self.section(f, "กริด")
+        self.section(f, T("กริด"))
         box2 = tk.Frame(f, bg=CARD); box2.pack(fill="x")
         r1 = tk.Frame(box2, bg=CARD); r1.pack(fill="x", padx=int(12 * k), pady=(int(10 * k), int(6 * k)))
         self.lbl_grid = tk.Label(r1, text="", bg=CARD, fg=TEXT, font=F(10, True)); self.lbl_grid.pack(side="left")
         sw = Switch(r1, lambda: self.grid, self.set_grid, k, CARD); sw.pack(side="right"); self.switches.append(sw)
         r2 = tk.Frame(box2, bg=CARD); r2.pack(fill="x", padx=int(12 * k), pady=(0, int(12 * k)))
-        tk.Label(r2, text="ความเข้ม", bg=CARD, fg=MUTED, font=F(10)).pack(side="left")
+        tk.Label(r2, text=T("ความเข้ม"), bg=CARD, fg=MUTED, font=F(10)).pack(side="left")
         self.lbl_alpha = tk.Label(r2, text="", bg=CARD, fg=TEXT, font=F(10, True), width=4, anchor="e")
         self.lbl_alpha.pack(side="right")
         self.slider = Slider(r2, lambda: self.cfg["grid_alpha"], self.set_grid_alpha, k, CARD, int(190 * k))
         self.slider.pack(side="right", padx=(int(8 * k), int(6 * k)))
         return f
 
+    def _swrow(self, box, title, desc, get, set_):
+        k = self.k
+        r = tk.Frame(box, bg=CARD); r.pack(fill="x", padx=int(12 * k), pady=int(9 * k))
+        sw = Switch(r, get, set_, k, CARD); sw.pack(side="right", anchor="n"); self.switches.append(sw)
+        t = tk.Frame(r, bg=CARD); t.pack(side="left", fill="x", expand=True)
+        tk.Label(t, text=title, bg=CARD, fg=TEXT, font=F(10, True), anchor="w").pack(anchor="w")
+        tk.Label(t, text=desc, bg=CARD, fg=MUTED, font=F(9), justify="left", anchor="w",
+                 wraplength=int(250 * k)).pack(anchor="w")
+
     def build_jump_tab(self, parent):
         k = self.k; f = tk.Frame(parent, bg=PANEL)
-        self.section(f, "เลือกแมพที่จะปรับ")
+        self.section(f, T("เลือกแมพที่จะปรับ"))
         g = tk.Frame(f, bg=PANEL); g.pack(fill="x")
         self.jump_chips = {}
         for i, (name, _) in enumerate(MAPS):
@@ -1301,20 +1979,17 @@ class App:
             r = tk.Frame(box, bg=CARD)
             r.pack(fill="x", padx=int(12 * k), pady=(int(10 * k) if i == 0 else int(5 * k), int(10 * k) if i == len(JUMP_FIELDS) - 1 else int(5 * k)))
             top = tk.Frame(r, bg=CARD); top.pack(fill="x")
-            tk.Label(top, text=label, bg=CARD, fg=TEXT, font=F(10, True)).pack(side="left")
-            tk.Label(top, text=unit, bg=CARD, fg=MUTED, font=F(9), width=6, anchor="w").pack(side="right")
+            tk.Label(top, text=T(label), bg=CARD, fg=TEXT, font=F(10, True)).pack(side="left")
+            tk.Label(top, text=T(unit), bg=CARD, fg=MUTED, font=F(9), width=6, anchor="w").pack(side="right")
             tk.Entry(top, textvariable=self.jump_vars[f_], width=7, bg=PANEL, fg=TEXT, insertbackground=TEXT,
                      relief="flat", font=F(11, True), justify="center", highlightthickness=1, highlightbackground=LINE,
                      highlightcolor=ACCENT).pack(side="right", padx=(0, int(6 * k)), ipady=int(3 * k))
-            tk.Label(r, text=desc, bg=CARD, fg=MUTED, font=F(9), justify="left", anchor="w",
+            tk.Label(r, text=T(desc), bg=CARD, fg=MUTED, font=F(9), justify="left", anchor="w",
                      wraplength=int(300 * k)).pack(anchor="w")
         r = tk.Frame(f, bg=PANEL); r.pack(fill="x", pady=(int(10 * k), 0))
-        self.mkbtn(r, "คืนค่าเริ่มต้นแมพนี้", lambda: self.reset_jump(False)).pack(side="left", fill="x", expand=True)
-        self.mkbtn(r, "คืนค่าทุกแมพ", lambda: self.reset_jump(True)).pack(side="left", fill="x", expand=True, padx=(int(4 * k), 0))
-        tk.Label(f, text="ค่าเริ่มต้นมาจากไกด์ชุมชน (2022) ไม่ใช่ค่าทางการ — ควรลองในโหมดฝึกแล้วปรับให้ตรงกับที่ใช้จริง\n"
-                         "Deston / Rondo ยังไม่มีข้อมูล ใช้ค่าเดียวกับ Erangel\n"
-                         "วิธีคำนวณ: ถ้าจุดลงห่างเส้นบินน้อยกว่าระยะเริ่มโดด จะกระโดดก่อนถึงจุดใกล้สุด "
-                         "ให้ห่างจุดลงเท่าระยะเริ่มโดดพอดี ถ้าไกลกว่า จะกระโดดที่จุดใกล้สุดแล้วร่อน",
+        self.mkbtn(r, T("คืนค่าเริ่มต้นแมพนี้"), lambda: self.reset_jump(False)).pack(side="left", fill="x", expand=True)
+        self.mkbtn(r, T("คืนค่าทุกแมพ"), lambda: self.reset_jump(True)).pack(side="left", fill="x", expand=True, padx=(int(4 * k), 0))
+        tk.Label(f, text=T("ค่าเริ่มต้นมาจากไกด์ชุมชน (2022) ไม่ใช่ค่าทางการ — ควรลองในโหมดฝึกแล้วปรับให้ตรงกับที่ใช้จริง\nDeston / Rondo ยังไม่มีข้อมูล ใช้ค่าเดียวกับ Erangel\nวิธีคำนวณ: ถ้าจุดลงห่างเส้นบินน้อยกว่าระยะเริ่มโดด จะกระโดดก่อนถึงจุดใกล้สุด ให้ห่างจุดลงเท่าระยะเริ่มโดดพอดี ถ้าไกลกว่า จะกระโดดที่จุดใกล้สุดแล้วร่อน"),
                  bg=PANEL, fg=MUTED, font=F(9), justify="left", wraplength=int(320 * k)).pack(anchor="w", pady=(int(10 * k), 0))
         return f
 
@@ -1324,14 +1999,12 @@ class App:
     def refresh_jump_summary(self):
         if not self.panel: return
         p = self.jparams()
-        self.lbl_jump_sum.config(text=f"{self.map_name}: โดดเมื่อห่างจุดลง {fmt(p['jump'])} · ดิ่ง {p['speed']:g} กม./ชม.\n"
-                                      f"ร่อน {p['glide_speed']:g} กม./ชม. · ดิ่งตรงลงเมื่อเหลือ {fmt(p['dive'])} · "
-                                      f"ร่อนไกลสุด {fmt(p['glide'])}")
+        self.lbl_jump_sum.config(text=T("{0}: โดดเมื่อห่างจุดลง {1} · ดิ่ง {2:g} กม./ชม.\nร่อน {3:g} กม./ชม. · ดิ่งตรงลงเมื่อเหลือ {4} · ร่อนไกลสุด {5}").format(self.map_name, fmt(p['jump']), p['speed'], p['glide_speed'], fmt(p['dive']), fmt(p['glide'])))
 
     def build_keys_tab(self, parent):
         k = self.k; f = tk.Frame(parent, bg=PANEL)
         self.chips = {}  # (กลุ่ม, action) -> ช่องแสดงปุ่ม
-        tk.Label(f, text="คลิกช่อง แล้วกดปุ่มที่ต้องการ (กด Ctrl / Alt / Shift ค้างไว้ได้)\nBackspace = ไม่ใช้  ·  Esc = ยกเลิก",
+        tk.Label(f, text=T("คลิกช่อง แล้วกดปุ่มที่ต้องการ (กด Ctrl / Alt / Shift ค้างไว้ได้)\nBackspace = ไม่ใช้  ·  Esc = ยกเลิก"),
                  bg=PANEL, fg=MUTED, font=F(9), justify="left").pack(anchor="w", pady=(int(10 * k), 0))
         self.lbl_hk_err = tk.Label(f, text="", bg=PANEL, fg=WARN, font=F(9, True), justify="left", wraplength=int(320 * k))
         self.lbl_hk_err.pack(anchor="w")
@@ -1343,7 +2016,7 @@ class App:
             for i, (a, (label, _)) in enumerate(acts.items()):
                 r = tk.Frame(box, bg=CARD)
                 r.pack(fill="x", padx=int(12 * k), pady=(int(10 * k) if i == 0 else int(3 * k), int(10 * k) if i == n - 1 else int(3 * k)))
-                tk.Label(r, text=label, bg=CARD, fg=TEXT, font=F(10, True)).pack(side="left")
+                tk.Label(r, text=T(label), bg=CARD, fg=TEXT, font=F(10, True)).pack(side="left")
                 chip = tk.Label(r, text="", bg=PANEL, fg=TEXT, font=F(10, True), width=13, pady=int(4 * k),
                                 cursor="hand2", highlightthickness=1, highlightbackground=LINE)
                 chip.pack(side="right")
@@ -1352,19 +2025,23 @@ class App:
             if note:
                 tk.Label(f, text=note, bg=PANEL, fg=MUTED, font=F(9), justify="left",
                          wraplength=int(320 * k)).pack(anchor="w", pady=(int(4 * k), 0))
-        group_box("ปุ่มลัดทั่วระบบ (ใช้ได้ขณะอยู่ในเกม)", "hotkeys", ACTIONS,
-                  "ปุ่มที่ตั้งตรงนี้จะใช้ในเกมไม่ได้ ควรเลือกปุ่มที่เกมไม่ใช้")
-        group_box("ปุ่มในโปรแกรม (เมื่อหน้าต่างโปรแกรมโฟกัสอยู่)", "keys", KEY_ACTIONS)
-        group_box("เมาส์", "mouse", MOUSE_ACTIONS,
-                  "คลิกซ้ายที่ช่อง แล้วคลิกที่ช่องเดิมอีกครั้งด้วยปุ่มที่ต้องการ (คลิกขวา / คลิกกลาง / "
-                  "Ctrl·Shift·Alt + คลิก)\nคลิกซ้าย = ปักจุด · ลาก = เลื่อน · ล้อเมาส์ = ซูม (ไม่เปลี่ยน)")
+        group_box(T("ปุ่มลัดทั่วระบบ (ใช้ได้ขณะอยู่ในเกม)"), "hotkeys", ACTIONS,
+                  T("ปุ่มที่ตั้งตรงนี้จะใช้ในเกมไม่ได้ ควรเลือกปุ่มที่เกมไม่ใช้"))
+        group_box(T("ปุ่มในโปรแกรม (เมื่อหน้าต่างโปรแกรมโฟกัสอยู่)"), "keys", KEY_ACTIONS)
+        group_box(T("เมาส์"), "mouse", MOUSE_ACTIONS,
+                  T("คลิกซ้ายที่ช่อง แล้วคลิกที่ช่องเดิมอีกครั้งด้วยปุ่มที่ต้องการ (คลิกขวา / คลิกกลาง / Ctrl·Shift·Alt + คลิก)\nคลิกซ้าย = ปักจุด · ลาก = เลื่อน · ล้อเมาส์ = ซูม (ไม่เปลี่ยน)"))
         r = tk.Frame(f, bg=PANEL); r.pack(fill="x", pady=(int(12 * k), 0))
-        self.mkbtn(r, "คืนค่าเริ่มต้นทั้งหมด", self.reset_keys).pack(side="left")
+        self.mkbtn(r, T("คืนค่าเริ่มต้นทั้งหมด"), self.reset_keys).pack(side="left")
         return f
 
     def build_gen_tab(self, parent):
         k = self.k; f = tk.Frame(parent, bg=PANEL)
-        self.section(f, "หน้าต่าง")
+        self.section(f, "ภาษา / Language")
+        lr = tk.Frame(f, bg=CARD); lr.pack(fill="x")
+        for code, txt in (("th", "ไทย"), ("en", "English")):
+            b = self.mkbtn(lr, txt, lambda c=code: self.set_lang(c), primary=(LANG == code), bg=CARD)
+            b.pack(side="left", fill="x", expand=True, padx=int(4 * k), pady=int(4 * k))
+        self.section(f, T("หน้าต่าง"))
         box = tk.Frame(f, bg=CARD); box.pack(fill="x")
 
         def swrow(title, desc, get, set_):
@@ -1375,28 +2052,28 @@ class App:
             d = tk.Label(t, text=desc, bg=CARD, fg=MUTED, font=F(9), justify="left", anchor="w", wraplength=int(250 * k))
             d.pack(anchor="w")
             return d
-        swrow("อยู่บนสุดเสมอ", "หน้าต่างลอยอยู่เหนือเกม (ใช้กับโหมดจอ Borderless)",
+        swrow(T("อยู่บนสุดเสมอ"), T("หน้าต่างลอยอยู่เหนือเกม (ใช้กับโหมดจอ Borderless)"),
               lambda: self.cfg["topmost"], self.set_topmost)
-        swrow("ซ่อนแถบหัวหน้าต่าง", "แสดงแต่แมพ · ย้ายหน้าต่างด้วยไอคอนลูกศร 4 ทางมุมขวาบน (ดับเบิลคลิก = เต็มจอ) · ปรับขนาดที่มุมขวาล่าง",
+        swrow(T("ซ่อนแถบหัวหน้าต่าง"), T("แสดงแต่แมพ · ย้ายหน้าต่างด้วยไอคอนลูกศร 4 ทางมุมขวาบน (ดับเบิลคลิก = เต็มจอ) · ปรับขนาดที่มุมขวาล่าง"),
               lambda: self.cfg["frameless"], self.set_frameless)
-        self.lbl_admin = swrow("เปิดแบบ admin อัตโนมัติ", "", lambda: self.cfg["run_as_admin"], self.set_admin)
-        self.section(f, "อัปเดต")
+        self.lbl_admin = swrow(T("เปิดแบบ admin อัตโนมัติ"), "", lambda: self.cfg["run_as_admin"], self.set_admin)
+        self.section(f, T("อัปเดต"))
         box2 = tk.Frame(f, bg=CARD); box2.pack(fill="x")
         ru = tk.Frame(box2, bg=CARD); ru.pack(fill="x", padx=int(12 * k), pady=(int(9 * k), int(4 * k)))
         sw = Switch(ru, lambda: self.cfg["auto_update"], self.set_auto_update, k, CARD)
         sw.pack(side="right", anchor="n"); self.switches.append(sw)
         tu = tk.Frame(ru, bg=CARD); tu.pack(side="left", fill="x", expand=True)
-        tk.Label(tu, text="อัปเดตอัตโนมัติ", bg=CARD, fg=TEXT, font=F(10, True), anchor="w").pack(anchor="w")
-        tk.Label(tu, text="ตรวจตอนเปิดโปรแกรม ถ้ามีเวอร์ชันใหม่จะโหลดและตรวจไฟล์ให้ เปิดครั้งหน้าก็เป็นตัวใหม่",
+        tk.Label(tu, text=T("อัปเดตอัตโนมัติ"), bg=CARD, fg=TEXT, font=F(10, True), anchor="w").pack(anchor="w")
+        tk.Label(tu, text=T("ตรวจตอนเปิดโปรแกรม ถ้ามีเวอร์ชันใหม่จะโหลดและตรวจไฟล์ให้ เปิดครั้งหน้าก็เป็นตัวใหม่"),
                  bg=CARD, fg=MUTED, font=F(9), justify="left", anchor="w", wraplength=int(250 * k)).pack(anchor="w")
         ru2 = tk.Frame(box2, bg=CARD); ru2.pack(fill="x", padx=int(12 * k), pady=(int(4 * k), int(10 * k)))
-        self.mkbtn(ru2, "ตรวจหาอัปเดตตอนนี้", lambda: self.check_update(manual=True), bg=HOVER).pack(side="left")
+        self.mkbtn(ru2, T("ตรวจหาอัปเดตตอนนี้"), lambda: self.check_update(manual=True), bg=HOVER).pack(side="left")
         self.lbl_upd = tk.Label(ru2, text="", bg=CARD, fg=MUTED, font=F(9), justify="left", wraplength=int(150 * k))
         self.lbl_upd.pack(side="left", padx=int(8 * k))
-        self.section(f, "ไฟล์")
+        self.section(f, T("ไฟล์"))
         r = tk.Frame(f, bg=PANEL); r.pack(fill="x")
-        self.mkbtn(r, "เปิดโฟลเดอร์ maps", self.open_maps_dir).pack(side="left")
-        tk.Label(f, text=f"PUBG Map Ruler v{VERSION}  ·  ไม่แตะตัวเกม ใช้แค่ภาพหน้าจอ", bg=PANEL, fg=MUTED,
+        self.mkbtn(r, T("เปิดโฟลเดอร์ maps"), self.open_maps_dir).pack(side="left")
+        tk.Label(f, text=T("PUBG Map Ruler v{0}  ·  ไม่แตะตัวเกม ใช้แค่ภาพหน้าจอ").format(VERSION), bg=PANEL, fg=MUTED,
                  font=F(9)).pack(anchor="w", pady=(int(14 * k), 0))
         return f
 
@@ -1405,33 +2082,35 @@ class App:
         self.refresh_cards()
         km = self.km()
         if self.source == "full":
-            t = f"ภาพแมพเต็ม {self.map_name} {km}×{km} กม.\nสเกลอัตโนมัติ · 1 ช่องใหญ่ = 1 กม."
+            t = T("ภาพแมพเต็ม {0} {1}×{2} กม.\nสเกลอัตโนมัติ · 1 ช่องใหญ่ = 1 กม.").format(self.map_name, km, km)
         elif self.source == "blank":
-            t = f"กริดเปล่า {self.map_name} {km}×{km} กม. · สเกลอัตโนมัติ"
+            t = T("กริดเปล่า {0} {1}×{2} กม. · สเกลอัตโนมัติ").format(self.map_name, km, km)
         else:
-            t = f"ภาพจับจอ {self.W}×{self.H} · {self.map_name}\n"
-            if not self.mpp: t += "ยังไม่ได้ปรับสเกล — กดปรับสเกลแล้วคลิก 2 จุด"
-            else: t += f"1 พิกเซล = {self.mpp:.2f} ม." + ("  (คำนวณจากแมพอื่น)" if self.cal_guess else "")
+            t = T("ภาพจับจอ {0}×{1} · {2}\n").format(self.W, self.H, self.map_name)
+            if not self.mpp: t += T("ยังไม่ได้ปรับสเกล — กดปรับสเกลแล้วคลิก 2 จุด")
+            else: t += T("1 พิกเซล = {0:.2f} ม.").format(self.mpp) + {"guess": T("  (คำนวณจากแมพอื่น)"), "match": T("  (อัตโนมัติ: ตรวจพบแมพ)"),
+                                                         "grid": T("  (อัตโนมัติ: จากเส้นกริด)")}.get(self.scale_src, "")
         self.lbl_scale.config(text=t)
         self.style_btn(self.btn_cal, self.cal_mode)
-        self.btn_cal.config(text=f"ปรับสเกล ({self.kname('cal')})")
-        self.lbl_grid.config(text=f"แสดงกริด 1 กม. / 100 ม.  ({self.kname('grid')})")
-        self.lbl_jump_sec.config(text=f"จุดโดด  ({self.kname('target_click', 'mouse')})")
+        self.btn_cal.config(text=T("ปรับสเกล ({0})").format(self.kname('cal')))
+        self.lbl_grid.config(text=T("แสดงกริด 1 กม. / 100 ม.  ({0})").format(self.kname('grid')))
+        self.lbl_jump_sec.config(text=T("จุดโดด  ({0})").format(self.kname('target_click', 'mouse')))
         self.refresh_jump_summary(); self.refresh_dl_label()
         for name, l in self.jump_chips.items():
             l.config(bg=ACCENT if name == self.jump_edit else CARD, fg=ON_ACCENT if name == self.jump_edit else TEXT)
-        self.lbl_jump_title.config(text=f"ค่าการโดด — {self.jump_edit} ({KM[self.jump_edit]}×{KM[self.jump_edit]} กม.)")
+        self.lbl_jump_title.config(text=T("ค่าการโดด — {0} ({1}×{2} กม.)").format(self.jump_edit, KM[self.jump_edit], KM[self.jump_edit]))
         for sw in self.switches: sw.draw()
         self.slider.draw(); self.lbl_alpha.config(text=f"{round(self.cfg['grid_alpha'] * 100)}%")
+        self.slider_ov.draw(); self.lbl_ov_alpha.config(text=f"{round(self.cfg['overlay_alpha'] * 100)}%")
         for (g, a), chip in self.chips.items():
             spec = self.cfg[g].get(a, "")
             if self._listening == (g, a):
-                chip.config(text="คลิกที่นี่…" if g == "mouse" else "กดปุ่ม…", bg=ACCENT, fg=ON_ACCENT)
+                chip.config(text=T("คลิกที่นี่…") if g == "mouse" else T("กดปุ่ม…"), bg=ACCENT, fg=ON_ACCENT)
             else:
                 bad = g == "hotkeys" and spec in self.hk_bad
                 chip.config(text=spec_text(spec), bg=PANEL, fg=WARN if bad else (TEXT if spec else MUTED))
-        self.lbl_admin.config(text="จำเป็นเพื่อให้ปุ่มลัดทำงานใน PUBG (เกมรันแบบ admin)\nตอนนี้: "
-                                   + ("admin ✓" if ADMIN else "ไม่ใช่ admin — มีผลเมื่อเปิดโปรแกรมครั้งหน้า"))
+        self.lbl_admin.config(text=T("จำเป็นเพื่อให้ปุ่มลัดทำงานใน PUBG (เกมรันแบบ admin)\nตอนนี้: ")
+                                   + ("admin ✓" if ADMIN else T("ไม่ใช่ admin — มีผลเมื่อเปิดโปรแกรมครั้งหน้า")))
 
     def card_hover(self, name):
         self._card_hover = name; self.refresh_cards()
@@ -1473,7 +2152,7 @@ class App:
         d.rounded_rectangle([tb[0] - 5 * k, tb[1] - 3 * k, tb[2] + 5 * k, tb[3] + 3 * k], radius=int(6 * k), fill=(0, 0, 0, 150))
         d.text((cs - int(8 * k), int(8 * k)), kt, font=f2, fill=(255, 255, 255, 220), anchor="ra")
         if not has:
-            d.text((cs // 2, cs // 2 - int(6 * k)), "ยังไม่มีภาพ", font=pil_font(int(10 * k), False), fill=(160, 170, 180, 255), anchor="mm")
+            d.text((cs // 2, cs // 2 - int(6 * k)), T("ยังไม่มีภาพ"), font=pil_font(int(10 * k), False), fill=(160, 170, 180, 255), anchor="mm")
         oc = {"sel": ACCENT, "hover": "#6b7582"}.get(st, "#2a3139")
         d.rounded_rectangle([0, 0, cs - 1, cs - 1], radius=r, outline=oc, width=int(3 * k) if st == "sel" else max(1, int(k)))
         mask = Image.new("L", (cs, cs), 0); ImageDraw.Draw(mask).rounded_rectangle([0, 0, cs - 1, cs - 1], radius=r, fill=255)
@@ -1487,19 +2166,22 @@ class App:
         for name, _ in MAPS:
             src = self.map_file(name)
             if not src: continue
-            tp = os.path.join(THUMB_DIR, name + ".jpg")
-            if not os.path.exists(tp) or os.path.getmtime(tp) < os.path.getmtime(src):
-                todo.append((name, src, tp))
+            tp, gp = os.path.join(THUMB_DIR, name + ".jpg"), match_cache_path(name)
+            old = lambda f: not os.path.exists(f) or os.path.getmtime(f) < os.path.getmtime(src)
+            nt, ng = old(tp), np is not None and old(gp)
+            if nt or ng: todo.append((name, src, tp, gp, nt, ng))
         if not todo: return
 
         def work():
             os.makedirs(THUMB_DIR, exist_ok=True)
-            for name, src, tp in todo:
+            for name, src, tp, gp, nt, ng in todo:
                 try:
-                    im = Image.open(src); im.draft("RGB", (512, 512)); im = im.convert("RGB")
-                    while max(im.size) >= 1024: im = im.reduce(2)
-                    im.thumbnail((256, 256), Image.LANCZOS); im.save(tp, quality=90)
-                    self.q.put(("thumb", name))
+                    im = Image.open(src).convert("RGB")
+                    if ng: make_match_image(im, KM[name]).save(gp)  # สำหรับเทียบหาแมพจากภาพจับจอ
+                    if nt:
+                        while max(im.size) >= 1024: im = im.reduce(2)
+                        im.thumbnail((256, 256), Image.LANCZOS); im.save(tp, quality=90)
+                        self.q.put(("thumb", name))
                 except Exception:
                     pass
         threading.Thread(target=work, daemon=True).start()
@@ -1511,22 +2193,30 @@ class App:
     def refresh_dl_label(self):
         if not self.panel: return
         miss = self.missing_maps()
-        if self._dl:
-            self.btn_dl.config(text="หยุดโหลดภาพแมพ"); self.lbl_dl.config(text=self._dl, fg=ACCENT)
-        elif miss:
-            self.btn_dl.config(text=f"⬇  โหลดภาพแมพที่ยังไม่มี ({len(miss)} แมพ ≈ {len(miss) * 100} MB)")
-            self.lbl_dl.config(text="ภาพแมพทางการจาก github.com/pubg/api-assets (8192×8192)", fg=MUTED)
+        if not self._dl and self.map_name in miss and len(miss) > 1:
+            self.btn_dl1.config(text=T("เฉพาะ {0}").format(self.map_name)); self.btn_dl1.pack(side="left", padx=(int(4 * self.k), 0))
         else:
-            self.btn_dl.config(text="✓  มีภาพแมพครบทุกแมพแล้ว"); self.lbl_dl.config(text="", fg=MUTED)
+            self.btn_dl1.pack_forget()
+        if self._dl:
+            self.btn_dl.config(text=T("หยุดโหลดภาพแมพ")); self.lbl_dl.config(text=self._dl, fg=ACCENT)
+        elif miss:
+            self.btn_dl.config(text=T("⬇  โหลดภาพแมพที่ยังไม่มี ({0} แมพ ≈ {1} MB)").format(len(miss), len(miss) * 100))
+            self.lbl_dl.config(text=T("ภาพแมพทางการจาก github.com/pubg/api-assets (8192×8192)"), fg=MUTED)
+        else:
+            self.btn_dl.config(text=T("✓  มีภาพแมพครบทุกแมพแล้ว")); self.lbl_dl.config(text="", fg=MUTED)
 
     def stop_download(self):
         self._dl_cancel = True
 
-    def download_maps(self):
-        names = self.missing_maps()
+    def download_maps(self, names=None):
+        miss = self.missing_maps()
+        names = [n for n in (names or miss) if n in miss]
+        names.sort(key=lambda n: n != self.map_name)  # แมพที่เลือกอยู่โหลดก่อน
         if self._dl or not names: return
+        if self.dl_card: self.dl_card.destroy(); self.dl_card = None
+        self.cfg["maps_prompted"] = True
         self._dl_cancel = False
-        self._dl = f"กำลังเริ่มโหลดภาพแมพ {len(names)} แมพ…"; self.draw_hud(); self.refresh_dl_label()
+        self._dl = T("กำลังเริ่มโหลดภาพแมพ {0} แมพ…").format(len(names)); self.draw_hud(); self.refresh_dl_label()
 
         def work():
             err = None
@@ -1545,15 +2235,15 @@ class App:
                                 if time.time() - last > 0.3:
                                     last = time.time()
                                     pct = f"{done * 100 // total}%" if total else f"{done >> 20} MB"
-                                    self.q.put(("dl", f"กำลังโหลดภาพแมพ {name} ({i}/{len(names)}) · {pct}"))
+                                    self.q.put(("dl", T("กำลังโหลดภาพแมพ {0} ({1}/{2}) · {3}").format(name, i, len(names), pct)))
                     with open(part, "rb") as f:
-                        if f.read(8) != b"\x89PNG\r\n\x1a\n": raise ValueError("ไฟล์ที่ได้ไม่ใช่ภาพ PNG")
+                        if f.read(8) != b"\x89PNG\r\n\x1a\n": raise ValueError(T("ไฟล์ที่ได้ไม่ใช่ภาพ PNG"))
                     os.replace(part, os.path.join(MAP_DIR, name + ".png"))
                     self.q.put(("dlmap", name))
                 except InterruptedError:
-                    err = "หยุดโหลดภาพแมพแล้ว"; break
+                    err = T("หยุดโหลดภาพแมพแล้ว"); break
                 except Exception as ex:
-                    err = f"โหลดภาพแมพ {name} ไม่สำเร็จ: {ex}"; break
+                    err = T("โหลดภาพแมพ {0} ไม่สำเร็จ: {1}").format(name, ex); break
                 finally:
                     if os.path.exists(part):
                         try: os.remove(part)
@@ -1562,6 +2252,20 @@ class App:
         threading.Thread(target=work, daemon=True).start()
 
     # ---------- อัปเดตอัตโนมัติ (GitHub Releases) ----------
+    def set_lang(self, code):
+        """เปลี่ยนภาษา: สร้างหน้าตั้งค่าใหม่ วาดข้อความบนแมพใหม่"""
+        global LANG
+        if code == LANG: return
+        LANG = code; self.cfg["lang"] = code; self.save()
+        tab = next((kk for kk, f in self.tabs.items() if f.winfo_ismapped()), "gen") if self.panel else "gen"
+        if self.panel: self.panel.destroy(); self.panel = None
+        self._card_imgs.clear()
+        if self.dl_card: self.dl_card.destroy(); self.dl_card = None; self.maybe_prompt_maps()
+        self.refresh_titles()
+        if self.panel_open:
+            self.panel_open = False; self.toggle_settings(True); self.show_tab(tab)
+        self.update()
+
     def set_auto_update(self, v):
         self.cfg["auto_update"] = bool(v); self.save()
 
@@ -1575,13 +2279,13 @@ class App:
     def check_update(self, manual=False):
         if self._upd_busy: return
         if not getattr(sys, "frozen", False):
-            if manual: self.on_update_event(("error", "อัปเดตอัตโนมัติใช้ได้กับไฟล์ .exe เท่านั้น"))
+            if manual: self.on_update_event(("error", T("อัปเดตอัตโนมัติใช้ได้กับไฟล์ .exe เท่านั้น")))
             return
         if self._upd and self._upd[0] == "ready":
             if manual: self.on_update_event(self._upd)
             return
         self._upd_busy = True
-        if manual and self.panel: self.lbl_upd.config(text="กำลังตรวจ…", fg=MUTED)
+        if manual and self.panel: self.lbl_upd.config(text=T("กำลังตรวจ…"), fg=MUTED)
 
         def get(url, timeout=15):
             return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout)
@@ -1596,7 +2300,7 @@ class App:
                     return
                 assets = {a["name"]: a["browser_download_url"] for a in rel.get("assets", [])}
                 if UPDATE_ASSET not in assets or UPDATE_ASSET + ".sha256" not in assets:
-                    raise ValueError("ไม่พบไฟล์ในรุ่นใหม่")
+                    raise ValueError(T("ไม่พบไฟล์ในรุ่นใหม่"))
                 with get(assets[UPDATE_ASSET + ".sha256"]) as r:
                     want = r.read().decode("utf-8", "ignore").split()[0].lower()
                 cur = sys.executable; dl = cur + ".download"; h = hashlib.sha256()
@@ -1606,14 +2310,14 @@ class App:
                         if not b: break
                         f.write(b); h.update(b)
                 if h.hexdigest() != want:
-                    os.remove(dl); raise ValueError("ไฟล์ที่โหลดมาไม่ตรงกับ sha256 — ยกเลิกการอัปเดต")
+                    os.remove(dl); raise ValueError(T("ไฟล์ที่โหลดมาไม่ตรงกับ sha256 — ยกเลิกการอัปเดต"))
                 # Windows ให้เปลี่ยนชื่อไฟล์ exe ที่กำลังรันได้ -> สลับไฟล์ แล้วตัวใหม่มีผลเมื่อเปิดครั้งหน้า
                 old = cur + ".old"
                 if os.path.exists(old): os.remove(old)
                 os.replace(cur, old); os.replace(dl, cur)
                 self.q.put(("upd", ("ready", tag)))
             except Exception as ex:
-                if manual: self.q.put(("upd", ("error", f"ตรวจอัปเดตไม่ได้: {ex}")))
+                if manual: self.q.put(("upd", ("error", T("ตรวจอัปเดตไม่ได้: {0}").format(ex))))
             finally:
                 self._upd_busy = False
         threading.Thread(target=work, daemon=True).start()
@@ -1621,10 +2325,10 @@ class App:
     def on_update_event(self, ev):
         if ev[0] == "ready":
             self._upd = ev
-            self.flash(f"อัปเดตเป็นเวอร์ชัน {ev[1]} แล้ว — มีผลเมื่อเปิดโปรแกรมใหม่", warn=False)
-            msg, col = f"โหลดเวอร์ชัน {ev[1]} แล้ว — รีสตาร์ทเพื่อใช้", ACCENT
+            self.flash(T("อัปเดตเป็นเวอร์ชัน {0} แล้ว — มีผลเมื่อเปิดโปรแกรมใหม่").format(ev[1]), warn=False)
+            msg, col = T("โหลดเวอร์ชัน {0} แล้ว — รีสตาร์ทเพื่อใช้").format(ev[1]), ACCENT
         elif ev[0] == "latest":
-            msg, col = f"เป็นเวอร์ชันล่าสุดแล้ว (v{ev[1]})", "#7bd88f"
+            msg, col = T("เป็นเวอร์ชันล่าสุดแล้ว (v{0})").format(ev[1]), "#7bd88f"
         else:
             msg, col = ev[1], WARN
             self.flash(ev[1])
@@ -1657,7 +2361,7 @@ class App:
             except Exception as ex:
                 err = f"{err} / {ex}"
         if not ok:
-            return self.flash(f"เปิดตัวใหม่ไม่ได้ ({err}) — ปิดแล้วเปิดโปรแกรมเองได้เลย ตัวใหม่ติดตั้งไว้แล้ว")
+            return self.flash(T("เปิดตัวใหม่ไม่ได้ ({0}) — ปิดแล้วเปิดโปรแกรมเองได้เลย ตัวใหม่ติดตั้งไว้แล้ว").format(err))
         self.quit()
 
     def open_maps_dir(self):
@@ -1674,7 +2378,7 @@ class App:
             if not btn: return
             mods = mods_now(e)
             if btn == "MouseL" and not mods:
-                self.lbl_hk_err.config(text="คลิกซ้ายเปล่าใช้ปักจุดอยู่แล้ว — ใช้คลิกขวา / คลิกกลาง หรือกด Ctrl / Shift / Alt ค้างไว้แล้วคลิก")
+                self.lbl_hk_err.config(text=T("คลิกซ้ายเปล่าใช้ปักจุดอยู่แล้ว — ใช้คลิกขวา / คลิกกลาง หรือกด Ctrl / Shift / Alt ค้างไว้แล้วคลิก"))
                 return
             return self.assign(group, a, "+".join(mods + [btn]))
         if e.num == 1:
@@ -1704,7 +2408,7 @@ class App:
             return "break"  # ช่องเมาส์รอการคลิก
         name = VK_REV.get(vk)
         if not name:
-            self.lbl_hk_err.config(text=f"ใช้ปุ่ม {e.keysym} ไม่ได้ — ใช้ F1–F12, A–Z, 0–9, Numpad, ลูกศร, Insert, Home ฯลฯ")
+            self.lbl_hk_err.config(text=T("ใช้ปุ่ม {0} ไม่ได้ — ใช้ F1–F12, A–Z, 0–9, Numpad, ลูกศร, Insert, Home ฯลฯ").format(e.keysym))
             return "break"
         self.assign(group, a, "+".join(mods_now(e) + [name]))
         return "break"
@@ -1715,8 +2419,8 @@ class App:
             for g in ([group] + (["keys"] if group == "hotkeys" else ["hotkeys"] if group == "keys" else [])):
                 for b, s in self.cfg[g].items():
                     if s == spec and not (g == group and b == a):
-                        where = "" if g == group else (" (ปุ่มในโปรแกรม)" if g == "keys" else " (ปุ่มลัดทั่วระบบ)")
-                        err = f"ปุ่ม {spec_text(spec)} ซ้ำกับ \"{self.GROUPS[g][b][0]}\"{where}"
+                        where = "" if g == group else (T(" (ปุ่มในโปรแกรม)") if g == "keys" else T(" (ปุ่มลัดทั่วระบบ)"))
+                        err = T("ปุ่ม {0} ซ้ำกับ \"{1}\"{2}").format(spec_text(spec), T(self.GROUPS[g][b][0]), where)
         if err:
             self.lbl_hk_err.config(text=err)
         else:
@@ -1732,7 +2436,7 @@ class App:
     def refresh_titles(self):
         hk = self.cfg["hotkeys"]
         cap, tog = hk.get("capture") or "-", hk.get("toggle") or "-"
-        self.root.title(f"PUBG Map Ruler v{VERSION}  ({cap} จับแมพ · {tog} ซ่อน/แสดง){'  [admin]' if ADMIN else ''}")
+        self.root.title(T("PUBG Map Ruler v{0}  ({1} จับแมพ · {2} ซ่อน/แสดง){3}").format(VERSION, cap, tog, '  [admin]' if ADMIN else ''))
 
     def hotkey_loop(self):
         u = ctypes.windll.user32
@@ -1767,7 +2471,10 @@ class App:
                 elif kind == "hkfail":
                     self.hk_bad = val; self.draw_hud(); self.refresh_panel()
                 elif kind == "img" and val[0] is self._load_token:
-                    self.set_image(val[1], "full", val[2])
+                    self._full = (val[3], val[1], val[2])
+                    self.set_image(val[1], "full", val[2]); self.apply_carry()
+                elif kind == "an":
+                    self.on_analysis(val)
                 elif kind == "imgerr" and val[0] is self._load_token:
                     self._load_token = None; self.flash(val[1])
                 elif kind == "upd":
@@ -1860,8 +2567,26 @@ class App:
         self.save(); self.root.destroy()
 
 
+def analyze_file(path, out):
+    """ตรวจปัญหาการหาแมพ: PUBG_Map_Ruler.exe --analyze ภาพ.png -> analyze_result.json ข้างโปรแกรม"""
+    import types
+    d = types.SimpleNamespace(map_file=lambda n=None: App.map_file(None, n))
+    maps = [(n, km) for n, km in MAPS if d.map_file(n)]
+    t = time.time()
+    try:
+        r = analyze_capture(Image.open(path).convert("RGB"), maps, lambda n: App.load_match(d, n))
+        r = {"grid": r.get("grid"), "match": r.get("match"), "scores": r.get("scores"), "view": r.get("view"),
+             "numpy": np is not None, "seconds": round(time.time() - t, 2)}
+    except Exception as ex:
+        r = {"error": repr(ex), "numpy": np is not None}
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(r, f, ensure_ascii=False, indent=1, default=float)
+
+
 if __name__ == "__main__":
     sys.excepthook = log_error
+    if len(sys.argv) > 2 and sys.argv[1] == "--analyze":
+        analyze_file(sys.argv[2], os.path.join(BASE, "analyze_result.json")); sys.exit(0)
     ensure_admin()
     root = tk.Tk()
     root.report_callback_exception = log_error  # .exe ไม่มีหน้าต่าง console -> เขียน error ลงไฟล์ log

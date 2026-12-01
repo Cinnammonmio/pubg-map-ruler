@@ -30,7 +30,7 @@ if IS_WIN:
         try: ctypes.windll.user32.SetProcessDPIAware()
         except Exception: pass
 
-VERSION = "4.9.1"
+VERSION = "4.9.2"
 # อัปเดตอัตโนมัติ: ดึงจาก GitHub Releases ของ repo นี้ (ไฟล์ .exe + .sha256 สำหรับตรวจความถูกต้อง)
 UPDATE_REPO = "Cinnammonmio/pubg-map-ruler"
 UPDATE_ASSET = "PUBG_Map_Ruler.exe"
@@ -2466,10 +2466,14 @@ class App:
             if picks:  # วงที่คาดว่าจะไป 2–3 วง (คนละทิศ ไม่เอาตรงกลาง) — เส้นเข้มหนากว่า = โอกาสสูงกว่า
                 rr = rn * s
                 for j, (pr, qx, qy) in reversed(list(enumerate(picks))):
-                    t = pr / picks[0][0]; X1, Y1 = X(qx), Y(qy)
-                    c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline="#0d1014", width=(2 + 3 * t) * k, tags=tg)
-                    c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline=mix_hex("#4f7a60", "#e6ffee", t ** 1.5),
-                                  width=(1.2 + 2.2 * t) * k, dash=() if j == 0 else (10, 5), tags=tg)
+                    X1, Y1 = X(qx), Y(qy)
+                    if j == 0:  # อันดับ 1: สว่าง หนา เส้นทึบ
+                        c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline="#0d1014", width=5 * k, tags=tg)
+                        c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline="#e6ffee", width=3 * k, tags=tg)
+                    else:  # อันดับ 2–3: จาง บาง เส้นประ (อันดับ 3 จางกว่า)
+                        t = min(1.0, pr / picks[0][0]) * (1.0 if j == 1 else 0.6)
+                        c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline=mix_hex("#3a5646", "#9cc4aa", t),
+                                      width=1.6 * k, dash=(8, 6), tags=tg)
             c.create_line(gx - 6 * k, gy, gx + 6 * k, gy, fill="#ffd166", width=1.5 * k, tags=tg)
             c.create_line(gx, gy - 6 * k, gx, gy + 6 * k, fill="#ffd166", width=1.5 * k, tags=tg)
             oval(R, outline="#0d1014", width=5 * k); oval(R, outline="white", width=2.5 * k)

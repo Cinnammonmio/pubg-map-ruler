@@ -12,3 +12,5 @@ HANDOFF.md
 analyze_result.json
 zone_stats.json
 tools/zone_data/
+last_capture.jpg
+last_capture.json

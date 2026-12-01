@@ -31,7 +31,7 @@ if IS_WIN:
         try: ctypes.windll.user32.SetProcessDPIAware()
         except Exception: pass
 
-VERSION = "5.0.1"
+VERSION = "5.1.0"
 # อัปเดตอัตโนมัติ: ดึงจาก GitHub Releases ของ repo นี้ (ไฟล์ .exe + .sha256 สำหรับตรวจความถูกต้อง)
 UPDATE_REPO = "Cinnammonmio/pubg-map-ruler"
 UPDATE_ASSET = "PUBG_Map_Ruler.exe"
@@ -332,6 +332,14 @@ EN = {
     "กระโดดตรงนี้ · ไป {0}": "Jump here · {0} to go",
     "กระโดด": "Jump",
     "แตะจอ = ซูมวงโซน": "Tap = zoom to zone",
+    "ไม่พบเส้นบิน วงโซน หรือมาร์กในภาพ": "No flight path, zone or markers found in the capture",
+    "วาดลงบนแมพของโปรแกรม": "Redraw on the app's map",
+    "เมื่อรู้ตำแหน่งแล้ว จะไปที่แมพเต็มของโปรแกรม (คมกว่า) แล้ววาดเส้นบิน วงโซน และมาร์กที่หาเจอให้ใหม่ ไม่ใช้ภาพจากเกม": "Once the position is known, switch to the app's sharp full map and redraw the flight path, zones and markers found — the game image isn't used",
+    "ซ้อนภาพจากเกมไว้ด้วย": "Also overlay the game image",
+    "ปกติปิดไว้ · เปิดเมื่ออยากเทียบกับภาพจริงในเกม (ปุ่ม \"ภาพจับ\" บนแถบบนก็เปิด/ปิดได้)": "Off by default · turn on to compare with the real game image (the \"Capture\" button on the top bar also toggles it)",
+    "กำลังสแกนภาพจากเกม…": "Scanning the game image…",
+    "สแกนแล้วหาตำแหน่งบนแมพไม่เจอ — จับใหม่ตอนเปิดแมพในเกมให้เห็นเส้นกริดชัดๆ · ปุ่ม \"← ภาพจับจอ\" = ดูภาพที่จับได้": "Scanned, but couldn't find the position on the map — capture again with the in-game map showing clear grid lines · \"← Capture\" button = view the captured image",
+    "สแกนภาพแล้ว · {0}": "Scanned · {0}",
 }
 
 
@@ -899,8 +907,15 @@ def analyze_capture(cap, maps, load_match, extra_pkm=()):
     results = []
     if grid:
         P = grid["period"]
-        if P >= 20: results += mt.run(P, maps, 1000.0)
-        if 8 <= P and P * 10 <= 15000: results += mt.run(P * 10, maps, 100.0)
+        hyps = [(P, 1000.0)] if P >= 20 else []
+        if 8 <= P and P * 10 <= 15000: hyps.append((P * 10, 100.0))
+        if grid.get("fine"): hyps.reverse()  # เส้นถี่ = 100 ม. น่าจะใช่กว่า ลองก่อน
+        for j, (pkm, step) in enumerate(hyps):
+            results += mt.run(pkm, maps, step)
+            rs = sorted(results, key=lambda r_: -r_["score"])
+            if j == 0 and rs and rs[0]["score"] >= 0.35 and rs[0]["score"] >= 1.6 * max(
+                    [r_["score"] for r_ in rs if r_["map"] != rs[0]["map"]] + [1e-6]):
+                break  # สมมติฐานแรกเข้าชัดแล้ว ไม่ต้องลองอีกแบบ (เร็วขึ้น)
     else:
         # ไม่เห็นเส้นกริด (เช่นแมพเล็กตอนซูมออกสุด): ลองสเกลที่แมพพอดีหน้าต่าง + สเกลที่เคยปรับไว้
         vh = (rows[-1] - rows[0] + 1) if len(rows) else H
@@ -939,6 +954,9 @@ def analyze_capture(cap, maps, load_match, extra_pkm=()):
 # ---------- หาเครื่องมือในภาพจับจอ: เส้นบิน, มาร์ก, วงขาว/วงฟ้า ----------
 # รัศมีวงแต่ละเฟสของแมพ 8x8 (ม.) จากสถิติแมตช์จริง (PUBG API, พ.ย. 2026) — ใช้เมื่อยังไม่มี zone_stats.json
 PHASE_R_8KM = [1920.6, 1056.3, 633.8, 380.3, 247.2, 160.7, 104.4, 67.9]
+# หน่วยในเกม (telemetry) ใหญ่กว่าช่องกริดบนแมพ 2%: แมพ 8x8 กว้าง 8,160 ม. แต่มี 8 ช่อง -> 1 ช่อง = 1,020 ม.
+# โปรแกรมวัดระยะตามช่องกริด (1 ช่อง = 1 กม.) จึงต้องหารรัศมีวงจาก API ด้วยค่านี้ (ยืนยันจากภาพเกมจริง: วงเฟส 1 = 338 px ไม่ใช่ 345)
+WORLD_SCALE = 1.02
 MARK_COLORS = {"yellow": (40, 66), "orange": (16, 38), "green": (85, 160), "blue": (195, 235)}  # สีทีม (องศา hue)
 MARK_RGB = {"yellow": "#ffd23f", "orange": "#ff8c2b", "green": "#4cd964", "blue": "#3d9bff"}
 
@@ -986,7 +1004,7 @@ def _find_line(white, view):
         sel = np.random.default_rng(0).choice(len(ys), 40000, replace=False); ys, xs = ys[sel], xs[sel]
     h, w = white.shape; diag = int(math.hypot(h, w)) + 2; nb = 2 * diag + 1
     deg = np.arange(0, 180, 0.5)
-    deg = deg[(np.minimum(deg, 180 - deg) > 4) & (np.abs(deg - 90) > 4)]
+    deg = deg[(np.minimum(deg, 180 - deg) > 0.6) & (np.abs(deg - 90) > 0.6)]  # เส้นบินเกือบแนวตั้งก็มี (ภาพเกมจริง ~2°)
     th_all = np.deg2rad(deg)
     xf, yf = xs.astype(np.float32), ys.astype(np.float32)
     best = (0, 0.0, 0)
@@ -1023,39 +1041,110 @@ def _ring_check(mask, valid, cx, cy, r):
     vis = [j for j in range(12) if sec_vis[j] >= 4]
     if len(vis) < 3: return False
     good = sum(1 for j in vis if sec_hit[j] >= 0.6 * sec_vis[j])
-    return good >= 0.75 * len(vis) and sum(sec_hit) >= 0.65 * sum(sec_vis)
+    if not (good >= 0.75 * len(vis) and sum(sec_hit) >= 0.65 * sum(sec_vis)): return False
+    inner = n_in = 0  # ข้างในวงต้องโล่ง (ตัวหนังสือ/ไอคอนทึบ จะโดนตัดทิ้ง)
+    for f in (0.35, 0.65):
+        for a in np.linspace(0, 2 * math.pi, 48, endpoint=False):
+            x, y = int(round(cx + f * r * math.cos(a))), int(round(cy + f * r * math.sin(a)))
+            if 1 <= x < W - 1 and 1 <= y < H - 1 and valid[y, x]:
+                n_in += 1; inner += bool(mask[y - 1:y + 2, x - 1:x + 2].any())
+    return n_in == 0 or inner / n_in < 0.3
 
 
-def _find_circle(mask, valid, radii, min_score=0.3, tol=0.8, top=None):
+def _arrow_dir(bright, valid, a, b, k):
+    """หาหัวลูกศร (สามเหลี่ยมขาวทึบ) ตามแนวเส้นบินทั้งเส้น -> +1 ถ้าชี้ไปทาง a->b, -1 ถ้าชี้ b->a, 0 ถ้าไม่แน่ใจ"""
+    (ax, ay), (bx, by) = a, b
+    L = math.hypot(bx - ax, by - ay)
+    if L < 1: return 0
+    ux, uy = (bx - ax) / L, (by - ay) / L; nx, ny = -uy, ux
+    H, W = bright.shape
+    ln, hw = 18 * k, 10 * k  # ขนาดหัวลูกศรที่ 1440p
+    ins = [(t * ln, q * hw * (1 - t)) for t in np.linspace(0.05, 0.85, 7) for q in np.linspace(-0.8, 0.8, 7)]
+    outs = [(t * ln, sgn * (hw * (1 - t) + d * k)) for t in np.linspace(0, 0.9, 7) for sgn in (-1, 1) for d in (4, 7)]
+    outs += [(ln + d * k, q * hw * 0.6) for d in (4, 7) for q in (-1, 0, 1)] + [(-d * k, q * hw * 1.4) for d in (4, 7) for q in (-1, 0, 1)]
+    ins, outs = np.array(ins), np.array(outs)
+
+    def sample(px, py):
+        ix, iy = np.rint(px).astype(int), np.rint(py).astype(int)
+        ok = (ix >= 0) & (ix < W) & (iy >= 0) & (iy < H)
+        v = np.zeros(ix.shape, bool); v[ok] = bright[iy[ok], ix[ok]] & valid[iy[ok], ix[ok]]
+        return v, ok
+
+    best = {1: 0.0, -1: 0.0}
+    ts = np.arange(-0.2 * L, 1.2 * L, 2.0)
+    for sgn in (1, -1):
+        vx, vy = ux * sgn, uy * sgn  # ทิศที่ลูกศรชี้
+        bx_ = ax + ts[:, None] * ux; by_ = ay + ts[:, None] * uy  # ฐานลูกศรเลื่อนไปตามเส้น
+        pin = (bx_ + ins[None, :, 0] * vx + ins[None, :, 1] * nx, by_ + ins[None, :, 0] * vy + ins[None, :, 1] * ny)
+        pout = (bx_ + outs[None, :, 0] * vx + outs[None, :, 1] * nx, by_ + outs[None, :, 0] * vy + outs[None, :, 1] * ny)
+        vin, okin = sample(*pin); vout, okout = sample(*pout)
+        sc = vin.mean(axis=1) - vout.mean(axis=1)
+        sc[okin.mean(axis=1) < 0.9] = 0
+        best[sgn] = float(sc.max())
+    if max(best.values()) < 0.45 or abs(best[1] - best[-1]) < 0.2: return 0
+    return 1 if best[1] > best[-1] else -1
+
+
+def _refine_circle(mask, valid, cx, cy, r, span=5):
+    """ปรับจุดกลาง/รัศมีที่ความละเอียดเต็ม (การค้นหาย่อภาพทำให้คลาด 2–3 px ซึ่งพอให้เส้นวงบางๆ หลุด)"""
+    H, W = mask.shape
+    ang = np.linspace(0, 2 * math.pi, 240, endpoint=False); ca, sa = np.cos(ang), np.sin(ang)
+    best = (-1.0, cx, cy, r)
+    for dr in range(-span, span + 1):
+        rr = r + dr
+        for dy in range(-span, span + 1):
+            ys = np.rint(cy + dy + rr * sa).astype(int)
+            for dx in range(-span, span + 1):
+                xs = np.rint(cx + dx + rr * ca).astype(int)
+                ok = (xs >= 0) & (xs < W) & (ys >= 0) & (ys < H)
+                if ok.sum() < 30: continue
+                okv = ok.copy(); okv[ok] = valid[ys[ok], xs[ok]]
+                if okv.sum() < 30: continue
+                f = mask[ys[okv], xs[okv]].mean()
+                if f > best[0]: best = (f, cx + dx, cy + dy, rr)
+    return best[1], best[2], best[3]
+
+
+def _find_circle(mask, valid, radii, min_score=0.3, tol=0.8, top=None, cbox=None):
     """วงกลมที่ขอบตรงกับพิกเซลใน mask มากที่สุด ลองตามรัศมีที่ให้ -> (cx, cy, r, label, score) หรือ None
-    top = n: คืนผู้สมัคร n อันดับแรกโดยไม่ตรวจรอบวง (ใช้ตอนกวาดหยาบ)"""
+    top = n: คืนผู้สมัคร n อันดับแรกโดยไม่ตรวจรอบวง (ใช้ตอนกวาดหยาบ)
+    cbox = (x0, y0, x1, y1): จุดกลางวงต้องอยู่ในกรอบนี้ (วงโซนมีจุดกลางอยู่ในแมพเสมอ)"""
     cands = []
     base = float(mask[valid].mean()) if valid.any() else 0.0
     mf, vf = mask.astype(np.float32), valid.astype(np.float32)
+    groups = {}  # ย่อภาพตามขนาดวง; รัศมีที่ย่อเท่ากันใช้ FFT ของภาพร่วมกัน (เร็วขึ้นมาก)
     for lab, r in radii:
         if r < 25: continue  # วงเล็กกว่านี้แยกจากตัวหนังสือ/ไอคอนไม่ออก
-        k = max(2, int(math.ceil(r / 110)))
+        groups.setdefault(max(3, int(math.ceil(r / 90))), []).append((lab, r))
+    for k, items in groups.items():
         m, v = _pool(mf, k, np.max), _pool(vf, k, np.mean)
-        rk = r / k; R = int(math.ceil(rk + 2))
-        yy, xx = np.mgrid[-R:R + 1, -R:R + 1]
-        K = (np.abs(np.sqrt(xx * xx + yy * yy) - rk) <= tol).astype(np.float32)
         h, w = m.shape
-        fs = [int(2 ** math.ceil(math.log2(s))) for s in (h + 2 * R + 1, w + 2 * R + 1)]
-        FK = np.fft.rfft2(K, fs)
-        cm = np.fft.irfft2(np.fft.rfft2(m, fs) * FK, fs)[:h + 2 * R, :w + 2 * R]
-        cv = np.fft.irfft2(np.fft.rfft2(v, fs) * FK, fs)[:h + 2 * R, :w + 2 * R]
-        sc = np.where(cv / K.sum() > 0.3, cm / np.maximum(cv, 1e-6), 0)
-        i = np.unravel_index(np.argmax(sc), sc.shape)
-        cands.append(((i[1] - R + 0.5) * k - 0.5, (i[0] - R + 0.5) * k - 0.5, float(r), lab, float(sc[i])))
+        Rm = int(math.ceil(max(r for _, r in items) / k + 2))
+        fs = [int(2 ** math.ceil(math.log2(s_))) for s_ in (h + 2 * Rm + 1, w + 2 * Rm + 1)]
+        FM, FV = np.fft.rfft2(m, fs), np.fft.rfft2(v, fs)
+        for lab, r in items:
+            rk = r / k; R = int(math.ceil(rk + 2))
+            yy, xx = np.mgrid[-R:R + 1, -R:R + 1]
+            K = (np.abs(np.sqrt(xx * xx + yy * yy) - rk) <= tol).astype(np.float32)
+            FK = np.fft.rfft2(K, fs)
+            cm = np.fft.irfft2(FM * FK, fs)[:h + 2 * R, :w + 2 * R]
+            cv = np.fft.irfft2(FV * FK, fs)[:h + 2 * R, :w + 2 * R]
+            sc = np.where(cv / K.sum() > 0.3, cm / np.maximum(cv, 1e-6), 0)
+            if cbox:  # ตัดจุดกลางที่อยู่นอกแมพ (เศษโค้งเล็กๆ ที่ขอบจอ/แถบงาน)
+                cy_ = (np.arange(sc.shape[0]) - R + 0.5) * k - 0.5; cx_ = (np.arange(sc.shape[1]) - R + 0.5) * k - 0.5
+                sc[(cy_ < cbox[1]) | (cy_ > cbox[3]), :] = 0; sc[:, (cx_ < cbox[0]) | (cx_ > cbox[2])] = 0
+            i = np.unravel_index(np.argmax(sc), sc.shape)
+            cands.append(((i[1] - R + 0.5) * k - 0.5, (i[0] - R + 0.5) * k - 0.5, float(r), lab, float(sc[i])))
     if top: return sorted(cands, key=lambda c: -c[4])[:top]
     thr = max(min_score, min(3 * base, 0.6))
     for c in sorted(cands, key=lambda c: -c[4]):
         if c[4] < thr: break
-        if _ring_check(mask, valid, c[0], c[1], c[2]): return c
+        x_, y_, r_ = _refine_circle(mask, valid, c[0], c[1], c[2])
+        if _ring_check(mask, valid, x_, y_, r_): return (x_, y_, r_, c[3], c[4])
     return None
 
 
-def detect_overlays(cap, view, grid=None, mpp=None, phase_radii_m=None):
+def detect_overlays(cap, view, grid=None, mpp=None, phase_radii_m=None, want_marks=False, want_blue=False):
     """ภาพจับจอ -> สิ่งที่ผู้เล่นเห็นบนแมพในเกม (พิกัดพิกเซลของภาพจับ)
     plane = ((x1, y1), (x2, y2)) เส้นบิน (ยังไม่รู้ทิศ), marks = [(x, y, สี)], white / blue = (cx, cy, r, เฟส)"""
     out = {"plane": None, "marks": [], "white": None, "blue": None}
@@ -1066,26 +1155,30 @@ def detect_overlays(cap, view, grid=None, mpp=None, phase_radii_m=None):
     g = np.asarray(cap.convert("L"), np.float32)
     hsv = np.asarray(cap.convert("HSV"), np.int16)
     hue, sat, val = hsv[..., 0] * (360 / 255), hsv[..., 1], hsv[..., 2]
-    white = ((g - _blur(g, 1.6)) > 14) & (g > 170) & (sat < 60) & valid
+    hp = g - _blur(g, 1.6)
+    white = (hp > 14) & (g > 170) & (sat < 60) & valid
+    lw = (hp > 15) & (g > 150) & (sat < 70) & valid  # เส้นบินในเกมเป็นสีขาวโปร่ง (ทับทะเลจะจางลง)
     if grid:  # ตัดเส้นกริดออก
         P = grid["period"]
         for ph, axis in ((grid.get("phx"), 1), (grid.get("phy"), 0)):
             if ph is None: continue
             for c in np.arange(ph, W if axis == 1 else H, P):
-                a, b = int(max(0, c - 2)), int(c + 3)
-                if axis == 1: white[:, a:b] = False
-                else: white[a:b, :] = False
-    # 1) เส้นบิน
-    ln = _find_line(white, (x0, y0, x1, y1))
+                a, b = int(max(0, c - 3)), int(c + 4)
+                if axis == 1: white[:, a:b] = False; lw[:, a:b] = False
+                else: white[a:b, :] = False; lw[a:b, :] = False
+    # 1) เส้นบิน (+ ทิศจากหัวลูกศรที่ปลายเส้น)
+    ln = _find_line(lw, (x0, y0, x1, y1))
     if ln:
-        out["plane"] = ln
+        d = _arrow_dir((g > 200) & (sat < 50), valid, ln[0], ln[1], H / 1440)
+        out["plane"] = (ln[1], ln[0]) if d < 0 else ln
+        out["plane_dir"] = d
         (ax, ay), (bx, by) = ln; L = math.hypot(bx - ax, by - ay)
         nx, ny = -(by - ay) / L, (bx - ax) / L
         yy, xx = np.nonzero(white)
         near = np.abs((xx - ax) * nx + (yy - ay) * ny) <= 4
         white[yy[near], xx[near]] = False
-    # 2) มาร์ก (หมุดสีทีม)
-    vivid = (sat > 150) & (val > 165) & valid
+    # 2) มาร์ก (หมุดสีทีม) — ปิดไว้ตอนนี้ (ผู้ใช้ให้หาแค่เส้นบินกับวงปัจจุบัน)
+    vivid = (sat > 150) & (val > 165) & valid & want_marks
     area_min, area_max = 40 * (W / 1920) ** 2, 3000 * (W / 1920) ** 2
     for name, (h0, h1) in MARK_COLORS.items():
         for ys, xs in _components(vivid & (hue >= h0) & (hue <= h1)):
@@ -1109,8 +1202,14 @@ def detect_overlays(cap, view, grid=None, mpp=None, phase_radii_m=None):
             got = _find_circle(mask, valid, [(None, c[2] * f) for f in np.linspace(0.9, 1.1, 21)])
             if got: return got
         return None
-    wc = _find_circle(white, valid, radii) if known else sweep(white, radii)
+    if known:  # หยาบ (เส้นหนาขึ้น) ตามรัศมีเฟส -> ละเอียด ±3% รอบ 3 เฟสที่เข้าที่สุด (สเกลจากภาพคลาดได้เล็กน้อย)
+        cb = (x0, y0, x1, y1)
+        best = _find_circle(white, valid, radii, tol=1.6, top=3, cbox=cb)
+        wc = _find_circle(white, valid, [(c[3], c[2] * f) for c in best for f in (0.97, 0.985, 1.0, 1.015, 1.03)], cbox=cb)
+    else:
+        wc = sweep(white, radii)
     if wc: out["white"] = wc[:4]
+    if not want_blue: return out
     bhue = (hue >= 195) & (hue <= 240) & valid
     bline = bhue & (sat > 150) & (val > 150)  # เส้นขอบวงฟ้า (สีสด)
     # สำรอง: ขอบของพื้นที่ย้อมสีฟ้านอกวง
@@ -1253,7 +1352,11 @@ function draw() {
   // วงโซน: วงใหญ่ = วงฟ้าเดิม, วงเล็กสุด = วงขาว
   const zs = [...S.zones].sort((a, b) => b[2] - a[2]);
   zs.forEach((z, i) => { const white = i === zs.length - 1;
-    if (!white) circle(z[0], z[1], z[2], "#3d7bff", 3);
+    if (!white) {  // วงเก่า = บลูโซนแบบในเกม: นอกวงเป็นสีฟ้าโปร่ง
+      ctx.beginPath(); ctx.rect(0, 0, innerWidth, innerHeight); ctx.arc(X(z[0]), Y(z[1]), Math.max(z[2] * s, 1), 0, Math.PI * 2, true);
+      ctx.fillStyle = "rgba(28,78,255,0.30)"; ctx.fill("evenodd");
+      circle(z[0], z[1], z[2], "#1d5bff", 3.5);
+    }
     else { circle(z[0], z[1], z[2], "#0d1014", 6); circle(z[0], z[1], z[2], "#ffffff", 3); } });
   // วงที่คาด: อันดับ 1 เส้นทึบสว่าง, อันดับ 2–3 เส้นประจาง
   S.picks.forEach((p, i) => { if (i === 0) { circle(p[0], p[1], p[2], "#0d1014", 6); circle(p[0], p[1], p[2], "#e6ffee", 3.5); }
@@ -1544,7 +1647,7 @@ class App:
         self.zone_ratio_var.trace_add("write", lambda *a: self._on_zone_ratio())
         for key, v in (("zone_ahead", 1), ("zone_heatmap", False), ("zone_alpha", 0.5), ("zone_use_stats", True),
                        ("zone_phase", 3), ("auto_tools", True), ("zone_water", True), ("zone_edge", 0.5),
-                       ("phone_on", False),
+                       ("phone_on", False), ("show_capture", False),
                        ("zone_final_heat", False)):
             self.cfg.setdefault(key, v)
         self._zheat = None  # (key, P, bbox, ภาพ RGBA, ชนิด)
@@ -1554,6 +1657,7 @@ class App:
         self.overlay = None            # ภาพจับจอที่รู้ตำแหน่งบนแมพแล้ว (สำหรับซ้อนบนแมพเต็ม)
         self.overlay_on = True; self._carry = None; self._full = None
         self._an_token = None; self._analyzing = False; self.dl_card = None
+        self._cap_pending = None; self._last_cap = None  # ภาพที่จับแล้วกำลังสแกน / ภาพล่าสุด (ไว้ดูเมื่ออยาก)
         m = self.cfg.get("mode", "path")
         self.mode = m if m in ("path", "two") else "path"; self.prev_mode = self.mode
         self._photo = None; self._drag = None; self._last = None; self._press = None
@@ -1732,8 +1836,14 @@ class App:
         except Exception as ex:
             self.show(); return self.flash(T("จับภาพไม่ได้: {0}").format(ex))
         self.show()
-        self.set_image(im, "capture")
-        self.analyze(im)
+        if self.can_analyze() and self.cfg.get("auto_overlay", True) and any(self.map_file(n) for n, _ in MAPS):
+            # สแกนเบื้องหลังแล้ววาดใหม่บนแมพของโปรแกรม — ไม่เอาภาพจากเกมมาแสดง
+            self._cap_pending = self._last_cap = im
+            self.flash(T("กำลังสแกนภาพจากเกม…"), warn=False)
+            self.analyze(im)
+        else:  # ไม่มีภาพแมพ/ปิดการสแกน: แสดงภาพที่จับแบบเดิม
+            self.set_image(im, "capture")
+            self.analyze(im)
 
     def set_image(self, im, source, pyr=None):
         self._load_token = None  # ยกเลิกภาพแมพที่กำลังโหลดค้างอยู่ (ถ้ามี)
@@ -1952,7 +2062,7 @@ class App:
             return None
 
     def analyze(self, im):
-        self.overlay = None
+        if self._cap_pending is not im: self.overlay = None
         if not self.can_analyze(): return
         token = self._an_token = object(); self._analyzing = True
         maps = [(n, km) for n, km in MAPS if self.map_file(n)]
@@ -1967,9 +2077,21 @@ class App:
                 if tools and r is not None:  # หาเส้นบิน / มาร์ก / วงในภาพ
                     m, g = r.get("match"), r.get("grid")
                     mpp = m["mpp"] if m else (1000 / (g["period"] * (10 if g["fine"] else 1)) if g else cur_mpp)
-                    r["overlays"] = detect_overlays(im, r.get("view"), g, mpp, radii_by_map.get(m["map"] if m else cur_map))
+                    view = r.get("view")
+                    if m:  # พื้นที่แมพในภาพ (จากตำแหน่งที่หาเจอ) รวมทะเลด้วย
+                        ext = KM[m["map"]] * 1000
+                        view = (max(0, int(-m["ox"] / m["mpp"])), max(0, int(-m["oy"] / m["mpp"])),
+                                min(im.width, int((ext - m["ox"]) / m["mpp"]) + 1), min(im.height, int((ext - m["oy"]) / m["mpp"]) + 1))
+                    r["overlays"] = detect_overlays(im, view, g, mpp, radii_by_map.get(m["map"] if m else cur_map))
             except Exception:
                 log_error(*sys.exc_info()); r = None
+            try:  # เก็บภาพจับล่าสุด + ผลสแกน ไว้ข้างโปรแกรม (ใช้ปรับการตรวจให้ตรงกับเกมจริง)
+                im.save(os.path.join(BASE, "last_capture.jpg"), quality=92)
+                with open(os.path.join(BASE, "last_capture.json"), "w", encoding="utf-8") as f:
+                    json.dump({k: (r or {}).get(k) for k in ("match", "grid", "scores", "view", "overlays")}, f,
+                              default=float, ensure_ascii=False, indent=1)
+            except Exception:
+                pass
             self.q.put(("an", (token, im, r)))
         threading.Thread(target=work, daemon=True).start()
         self.draw_hud()
@@ -1978,12 +2100,16 @@ class App:
         token, im, r = val
         if token is not self._an_token: return
         self._analyzing = False
+        if self._cap_pending is im:
+            self._cap_pending = None
+            return self.apply_scan(im, r)
         if self.source != "capture" or self.img is not im:
             return self.draw_hud()
         m = r.get("match") if r else None
         g = r.get("grid") if r else None
         got = self.apply_detected(r.get("overlays")) if r and r.get("overlays") else []
-        extra = (" · " + T("วาดให้แล้ว: {0}").format(", ".join(got))) if got else ""
+        extra = (" · " + T("วาดให้แล้ว: {0}").format(", ".join(got))) if got else (
+            " · " + T("ไม่พบเส้นบิน วงโซน หรือมาร์กในภาพ") if r and r.get("overlays") is not None else "")
         if m:
             if m["map"] != self.map_name:
                 self.map_name = self.jump_edit = self.cfg["map"] = m["map"]
@@ -1992,7 +2118,7 @@ class App:
             self.scale_src = "match"
             self.overlay = {"img": im, "map": m["map"], "mpp": m["mpp"], "ox": m["ox"], "oy": m["oy"],
                             "view": r.get("view") or (0, 0, im.width, im.height)}
-            self.overlay_on = True
+            self.overlay_on = bool(self.cfg.get("show_capture", False))
             self.flash(T("ตรวจพบแมพ {0} · ปรับสเกลอัตโนมัติแล้ว").format(m['map']) + extra, warn=False)
             if self.cfg.get("auto_overlay", True) and self.map_file(m["map"]):
                 return self.show_on_full()
@@ -2005,6 +2131,47 @@ class App:
             self.cal_mode = True; self.cal_pts = []
             self.flash(T("หาเส้นกริดในภาพไม่เจอ — ปรับสเกลเองโดยคลิก 2 จุดที่รู้ระยะ"))
         self.update()
+
+    def apply_scan(self, im, r):
+        """ผลสแกนภาพในเกม -> วาดเส้นบิน / วง / มาร์ก ใหม่บนแมพเต็มของโปรแกรม (พิกัดผ่านเมตรบนแมพ)"""
+        m = r.get("match") if r else None
+        if not m or not self.map_file(m["map"]):
+            self.flash(T("สแกนแล้วหาตำแหน่งบนแมพไม่เจอ — จับใหม่ตอนเปิดแมพในเกมให้เห็นเส้นกริดชัดๆ · ปุ่ม \"← ภาพจับจอ\" = ดูภาพที่จับได้"))
+            return self.update()
+        mpp, ox, oy = m["mpp"], m["ox"], m["oy"]
+        tom = lambda p: (ox + p[0] * mpp, oy + p[1] * mpp)  # พิกเซลภาพจับ -> เมตรบนแมพ
+        ov = r.get("overlays") or {}
+        got = []
+        plane = [tom(q) for q in ov["plane"]] if ov.get("plane") else []
+        if plane: got.append(T("เส้นบิน"))
+        marks = [tom((x, y)) + (c,) for x, y, c in ov.get("marks", [])]
+        target = None
+        if marks:
+            got.append(T("มาร์ก {0} จุด").format(len(marks)))
+            pick = next((mk for mk in marks if mk[2] == "yellow"), marks[0]); target = (pick[0], pick[1])
+        zones = []
+        for key, label in (("blue", T("วงฟ้า")), ("white", T("วงขาว"))):
+            c = ov.get(key)
+            if c:
+                c0 = tom(c[:2]); zones.append((c0[0], c0[1], c[2] * mpp) + ((int(c[3]),) if c[3] is not None else ()))
+                got.append(label)
+        view = r.get("view") or (0, 0, im.width, im.height)
+        self.overlay = {"img": im, "map": m["map"], "mpp": mpp, "ox": ox, "oy": oy, "view": view}
+        self.overlay_on = bool(self.cfg.get("show_capture", False))
+        self._carry = {"a": ([], plane, target, zones, marks), "view": (*tom(view[:2]), *tom(view[2:])),
+                       "auto": bool(plane), "undo": bool(got)}
+        self.set_focus("jump" if target and plane else ("zone" if zones else "map"))
+        extra = (" · " + T("วาดให้แล้ว: {0}").format(", ".join(got))) if got else (" · " + T("ไม่พบเส้นบิน วงโซน หรือมาร์กในภาพ"))
+        self.flash(T("สแกนภาพแล้ว · {0}").format(m["map"]) + extra, warn=False)
+        same = self.source == "full" and self.map_name == m["map"] and self.img is not None
+        self.map_name = self.jump_edit = self.cfg["map"] = m["map"]
+        if self.panel: self.load_jump_vars()
+        if same:  # อยู่แมพนี้อยู่แล้ว: ล้างของเดิมแล้ววาดผลสแกนทันที
+            self.pts, self.plane, self.target, self.zones, self.marks, self.zone_pts = [], [], None, [], [], []
+            if self.mode in ("plane", "zone"): self.mode = self.prev_mode
+            self.apply_carry()
+        else:
+            self.load_map()
 
     def apply_detected(self, ov):
         """ใส่เครื่องมือที่เจอในภาพจับ (เฉพาะที่ผู้ใช้ยังไม่ได้วาดเอง) -> รายชื่อสิ่งที่วาดให้"""
@@ -2047,8 +2214,8 @@ class App:
             for ph in range(1, 20):
                 if ph not in d: break
                 out.append(d[ph])
-            if len(out) >= 3: return out
-        return PHASE_R_8KM if KM.get(name) == 8 else None
+            if len(out) >= 3: return [r / WORLD_SCALE for r in out]
+        return [r / WORLD_SCALE for r in PHASE_R_8KM] if KM.get(name) == 8 else None
 
     def phase_table(self):
         """[(เฟส, รัศมีเป็นพิกเซลของภาพที่แสดง)] หรือ None ถ้ายังไม่รู้สเกล/ไม่มีข้อมูลแมพนี้"""
@@ -2142,7 +2309,7 @@ class App:
         x0, y0, x1, y1 = ov["view"]
         self._carry = {"a": self._annots(tom), "view": (*tom((x0, y0)), *tom((x1, y1))), "auto": self.plane_auto,
                        "undo": bool(self.hist)}
-        self.overlay_on = True
+        self.overlay_on = bool(self.cfg.get("show_capture", False))  # ปกติไม่ใช้ภาพจากเกม: วาดเครื่องมือใหม่บนแมพของโปรแกรม
         self.map_name = self.jump_edit = self.cfg["map"] = ov["map"]
         if self.panel: self.load_jump_vars()
         self.load_map()
@@ -2170,7 +2337,9 @@ class App:
     def show_capture(self):
         """กลับไปดูภาพจับจอเต็มๆ (ย้ายจุด/เส้นที่วัดไว้กลับมาด้วย)"""
         ov = self.overlay
-        if not ov: return
+        if not ov:
+            if self._last_cap is not None: self.set_image(self._last_cap, "capture")
+            return
         if self.source == "full":
             fpm = self.W / (self.km() * 1000); mpp, ox, oy = ov["mpp"], ov["ox"], ov["oy"]
             a = self._annots(lambda p: ((p[0] / fpm - ox) / mpp, (p[1] / fpm - oy) / mpp))
@@ -2550,6 +2719,16 @@ class App:
         h, w = P.shape
         return float(P[min(h - 1, int((y - y0) / (y1 - y0) * h)), min(w - 1, int((x - x0) / (x1 - x0) * w))])
 
+    def _draw_bluezone(self, region, mx0, my0):
+        """วงเก่า (วงใหญ่เมื่อมี 2 วง) = บลูโซนแบบในเกม: ย้อมสีฟ้าโปร่งนอกวง"""
+        if len(self.zones) < 2: return
+        big, small = max(self.zones, key=lambda z: z[2]), min(self.zones, key=lambda z: z[2])
+        if big[2] <= small[2] * 1.05: return
+        s = self.s; x, y, r = (big[0] - mx0) * s, (big[1] - my0) * s, big[2] * s
+        mask = Image.new("L", region.size, 78)
+        ImageDraw.Draw(mask).ellipse([x - r, y - r, x + r, y + r], fill=0)
+        region.paste((28, 78, 255), (0, 0, region.width, region.height), mask)
+
     def _draw_zheat(self, region, mx0, my0, fast):
         z = self._zheat; s = self.s
         im, (x0, y0, x1, y1) = z[3], z[2]
@@ -2683,6 +2862,7 @@ class App:
                 if box: kind = kd; break
         if box is None: kind, box = "map", (0, 0, self.W, self.H)
         zbox = self._focus_box("zone")
+        if zbox: kind, box = "zone", zbox  # มีวงโซน -> iPhone ซูมแค่วงโซน (วงเล็กสุด = วงล่าสุด ซูมเข้าเรื่อยๆ ตามเฟส)
         info = [self.map_name]
         jc = self.jump_calc() if self.target else None
         if kind == "jump" and jc:
@@ -2779,7 +2959,7 @@ class App:
             hint += T(" · กด {0} กลับแมพเต็ม").format(self.kname('full_map'))
         elif self.source == "full":
             hint = T("{0} · {1}×{2} กม. · กด {3} ในเกมเพื่อจับแมพ").format(self.map_name, self.km(), self.km(), cap)
-            if self.overlay_here(): hint = T("{0} · ซ้อนภาพจับจอไว้แล้ว · กด {1} จับใหม่").format(self.map_name, cap)
+            if self.overlay_here() and self.overlay_on: hint = T("{0} · ซ้อนภาพจับจอไว้แล้ว · กด {1} จับใหม่").format(self.map_name, cap)
         else:
             hint = T("{0} · กริดเปล่า · กด {1} ในเกมเพื่อจับแมพ").format(self.map_name, cap)
         return warn, flash, hint
@@ -2843,6 +3023,7 @@ class App:
             self._draw_overlay(region, mx0, my0, fast)
         if self.ensure_zheat(self.zone_calc()):
             self._draw_zheat(region, mx0, my0, fast)
+        self._draw_bluezone(region, mx0, my0)
         if self.grid and self.mpp:
             self._draw_grid(region, mx0, my0)
         if self._photo is not None and (self._photo.width(), self._photo.height()) == (dw, dh):
@@ -2905,7 +3086,7 @@ class App:
             if zc["prev"]:
                 px_, py_, pr = zc["prev"][:3]
                 c.create_oval(X(px_) - pr * s, Y(py_) - pr * s, X(px_) + pr * s, Y(py_) + pr * s,
-                              outline="#3d7bff", width=2.5 * k, tags=tg)
+                              outline="#1d5bff", width=3 * k, tags=tg)
             heat = bool(self._zheat and self._zheat[4] == "zone")
             sure = rn - a if zc["analytic"] and heat else 0  # พื้นที่ที่อยู่ในวงถัดไปแน่นอน (โหมด heatmap)
             if sure > 0:
@@ -3154,6 +3335,8 @@ class App:
             btns = [("fullmap", T("วางบนแมพเต็ม") if self.overlay_ready() else T("← แมพเต็ม"), "text"), None] + btns
         elif self.overlay_here():
             btns = [("rawcap", T("← ภาพจับจอ"), "text"), ("ov", T("ภาพจับ"), "text"), None] + btns
+        elif self._last_cap is not None and not self.overlay:  # สแกนไม่เจอตำแหน่ง: ยังเปิดดูภาพที่จับได้
+            btns = [("rawcap", T("← ภาพจับจอ"), "text"), None] + btns
         if frameless:
             btns += [None, ("move", glyph("move"), "icon"), ("min", glyph("min"), "icon"), ("close", glyph("close"), "icon")]
         ib, sep, bh, ip = 34 * k, 9 * k, 32 * k, 5 * k
@@ -3409,9 +3592,13 @@ class App:
         self._swrow(boxc, T("รู้แมพและสเกลอัตโนมัติ"),
                     T("หาเส้นกริดในภาพเพื่อคำนวณสเกล และเทียบกับภาพแมพเพื่อรู้ว่าเป็นแมพไหน (ต้องมีภาพแมพ)"),
                     lambda: self.cfg["auto_detect"], lambda v: (self.cfg.__setitem__("auto_detect", bool(v)), self.save()))
-        self._swrow(boxc, T("วางภาพจับลงบนแมพเต็ม"),
-                    T("เมื่อรู้ตำแหน่งแล้ว จะแสดงบนภาพแมพเต็มที่คมกว่า โดยซ้อนภาพจับจอไว้ (ปุ่ม ← ภาพจับจอ เพื่อดูภาพเดิม)"),
+        self._swrow(boxc, T("วาดลงบนแมพของโปรแกรม"),
+                    T("เมื่อรู้ตำแหน่งแล้ว จะไปที่แมพเต็มของโปรแกรม (คมกว่า) แล้ววาดเส้นบิน วงโซน และมาร์กที่หาเจอให้ใหม่ ไม่ใช้ภาพจากเกม"),
                     lambda: self.cfg["auto_overlay"], lambda v: (self.cfg.__setitem__("auto_overlay", bool(v)), self.save()))
+        self._swrow(boxc, T("ซ้อนภาพจากเกมไว้ด้วย"),
+                    T("ปกติปิดไว้ · เปิดเมื่ออยากเทียบกับภาพจริงในเกม (ปุ่ม \"ภาพจับ\" บนแถบบนก็เปิด/ปิดได้)"),
+                    lambda: self.cfg["show_capture"], lambda v: (self.cfg.__setitem__("show_capture", bool(v)), self.save(),
+                                                                setattr(self, "overlay_on", bool(v)), self.update()))
         self._swrow(boxc, T("วาดเส้นบิน มาร์ก และวงให้อัตโนมัติ"),
                     T("หาเส้นบิน หมุดมาร์กสีทีม และวงขาว/วงฟ้าในภาพที่จับ แล้ววาดเครื่องมือให้ตรงตำแหน่งบนแมพจริง (ถ้าทิศเส้นบินผิด กด R)"),
                     lambda: self.cfg["auto_tools"], lambda v: (self.cfg.__setitem__("auto_tools", bool(v)), self.save()))

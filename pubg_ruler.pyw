@@ -30,7 +30,7 @@ if IS_WIN:
         try: ctypes.windll.user32.SetProcessDPIAware()
         except Exception: pass
 
-VERSION = "4.9.0"
+VERSION = "4.9.1"
 # อัปเดตอัตโนมัติ: ดึงจาก GitHub Releases ของ repo นี้ (ไฟล์ .exe + .sha256 สำหรับตรวจความถูกต้อง)
 UPDATE_REPO = "Cinnammonmio/pubg-map-ruler"
 UPDATE_ASSET = "PUBG_Map_Ruler.exe"
@@ -319,6 +319,7 @@ EN = {
     "เส้นยิ่งเข้มหนา = วงถัดไปมีโอกาสไปตรงนั้นมาก (ทุกตำแหน่งที่เป็นไปได้)": "Darker, thicker line = more likely spot for the next circle (all possible spots shown)",
     "ระยะ/ทิศที่วงขยับ: สถิติเฟส {0} ({1} ครั้ง) · ขนาดวงจาก {2} แมตช์": "Move distance/direction: phase {0} stats ({1} moves) · sizes from {2} matches",
     "ทุกทิศโอกาสพอๆ กัน": "All directions are about equally likely",
+    "วงประ = ตำแหน่งที่วงถัดไปน่าจะไปมากที่สุด · เส้นเข้มหนากว่า = โอกาสสูงกว่า": "Circles = where the next circle most likely goes · darker, thicker = more likely",
 }
 
 
@@ -2169,6 +2170,19 @@ class App:
             if m.any(): out.append((float(m.mean()), float(smp[0][m].mean()), float(smp[1][m].mean())))
         return sorted(out, key=lambda c: -c[0])
 
+    def zone_picks(self, zc):
+        """2–3 ตำแหน่งที่วงถัดไปน่าจะไปมากที่สุด: คนละทิศกัน (ไม่ซ้อนกันเกือบทับ) และไม่ใช่ตรงกลางวงเดิม"""
+        if not zc.get("cands") or zc["a"] <= 0: return []
+        cx, cy, a = zc["cur"][0], zc["cur"][1], zc["a"]
+        picks = []
+        for pr, qx, qy in zc["cands"]:
+            if math.hypot(qx - cx, qy - cy) < 0.25 * a: continue  # ช่องกลาง
+            if any(math.hypot(qx - px, qy - py) < 0.5 * a for _, px, py in picks): continue
+            picks.append((pr, qx, qy))
+            if len(picks) == 3: break
+        if len(picks) == 3 and picks[2][0] < 0.45 * picks[0][0]: picks = picks[:2]  # วงที่ 3 โอกาสน้อยกว่ามาก
+        return picks
+
     def ensure_zheat(self, zc):
         """คำนวณ heatmap ใหม่เมื่อวง/ค่าตั้งเปลี่ยน (เก็บไว้ใช้ตอนวาดทุกเฟรม)"""
         if np is None or not self.cfg.get("zone_heatmap", False):
@@ -2448,16 +2462,14 @@ class App:
                 oval(d, outline=col, width=1.5 * k, dash=(5, 4))
                 self._pill(gx + d * s * math.cos(ang), gy - d * s * math.sin(ang), f"{q * 100:.0f}%", "#0d2414", col,
                            F(8, True), tg, padx=5, pady=1)
-            if not heat and zc.get("cands"):  # ทุกตำแหน่งที่วงถัดไปไปได้ — เส้นยิ่งเข้มหนา โอกาสยิ่งสูง
-                pmax = zc["cands"][0][0]; rr = rn * s
-                for pr, qx, qy in reversed(zc["cands"]):
-                    t = pr / pmax
-                    if t < 0.12: continue
-                    X1, Y1 = X(qx), Y(qy)
-                    if t > 0.55:
-                        c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline="#0d1014", width=(1.5 + 3 * t) * k, tags=tg)
-                    c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline=mix_hex("#2f4a3a", "#e6ffee", t ** 1.3),
-                                  width=(0.8 + 2.4 * t) * k, dash=() if t > 0.55 else (6, 4), tags=tg)
+            picks = self.zone_picks(zc) if not heat else []
+            if picks:  # วงที่คาดว่าจะไป 2–3 วง (คนละทิศ ไม่เอาตรงกลาง) — เส้นเข้มหนากว่า = โอกาสสูงกว่า
+                rr = rn * s
+                for j, (pr, qx, qy) in reversed(list(enumerate(picks))):
+                    t = pr / picks[0][0]; X1, Y1 = X(qx), Y(qy)
+                    c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline="#0d1014", width=(2 + 3 * t) * k, tags=tg)
+                    c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline=mix_hex("#4f7a60", "#e6ffee", t ** 1.5),
+                                  width=(1.2 + 2.2 * t) * k, dash=() if j == 0 else (10, 5), tags=tg)
             c.create_line(gx - 6 * k, gy, gx + 6 * k, gy, fill="#ffd166", width=1.5 * k, tags=tg)
             c.create_line(gx, gy - 6 * k, gx, gy + 6 * k, fill="#ffd166", width=1.5 * k, tags=tg)
             oval(R, outline="#0d1014", width=5 * k); oval(R, outline="white", width=2.5 * k)
@@ -2628,7 +2640,7 @@ class App:
             elif zc["src"] == "default":
                 lines.append((T("วงถัดไป ~{0} (ย่อ ×{1:.2f} ค่าตั้งต้น)").format(L(zc["rn"]), zc["ratio"]), MUTED))
             if heat: lines.append((T("สีเขียว = โอกาสอยู่ในวง · ชี้เมาส์ดู %"), MUTED))
-            elif zc["radii"]: lines.append((T("เส้นยิ่งเข้มหนา = วงถัดไปมีโอกาสไปตรงนั้นมาก (ทุกตำแหน่งที่เป็นไปได้)"), MUTED))
+            elif zc["radii"]: lines.append((T("วงประ = ตำแหน่งที่วงถัดไปน่าจะไปมากที่สุด · เส้นเข้มหนากว่า = โอกาสสูงกว่า"), MUTED))
             who = (T("จุดล่าสุด"), self.pts[-1]) if self.pts else ((T("จุดโดด"), self.target) if self.target else None)
             if who:
                 d = math.hypot(who[1][0] - cx, who[1][1] - cy)

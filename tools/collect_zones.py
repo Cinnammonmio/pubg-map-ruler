@@ -227,22 +227,25 @@ def build_stats(records):
     for name, recs in sorted(by.items()):
         extent = recs[0]["extent"]
         phases = {}
-        radial = [0] * RADIAL_BINS; angle = [0] * ANGLE_BINS; rho2 = []
+        radial = [0] * RADIAL_BINS; angle = [0] * ANGLE_BINS; rho2 = []; by_phase = {}
         heat = [[0.0] * HEAT for _ in range(HEAT)]
         for rec in recs:
             w = rec["whites"]
             for k, (x, y, r) in enumerate(w, 1):
                 phases.setdefault(k, []).append(r)
-            for (x0, y0, R), (x1, y1, r) in zip(w, w[1:]):
+            for k, ((x0, y0, R), (x1, y1, r)) in enumerate(zip(w, w[1:]), 1):  # k = เฟสของวงเดิม
                 a = R - r
                 if a <= 0: continue
                 d = math.hypot(x1 - x0, y1 - y0); rho = min(d / a, 0.9999)
+                bp = by_phase.setdefault(k, {"radial": [0] * RADIAL_BINS, "angle": [0] * ANGLE_BINS, "n": 0})
                 radial[int(rho * RADIAL_BINS)] += 1; rho2.append(rho * rho)
+                bp["radial"][int(rho * RADIAL_BINS)] += 1; bp["n"] += 1
                 if d > 1e-6:
                     cx = cy = extent / 2
                     base = math.atan2(cy - y0, cx - x0) if math.hypot(cx - x0, cy - y0) > 1 else -math.pi / 2
                     rel = (math.atan2(y1 - y0, x1 - x0) - base + math.pi) % (2 * math.pi) - math.pi
-                    angle[min(ANGLE_BINS - 1, int((rel + math.pi) / (2 * math.pi) * ANGLE_BINS))] += 1
+                    ai = min(ANGLE_BINS - 1, int((rel + math.pi) / (2 * math.pi) * ANGLE_BINS))
+                    angle[ai] += 1; bp["angle"][ai] += 1
             # พื้นที่ที่วงสุดท้ายครอบ (สะสมเป็นสัดส่วนของแมตช์)
             fx, fy, fr = (v / extent * HEAT for v in w[-1])
             for j in range(max(0, int(fy - fr)), min(HEAT, int(fy + fr) + 1)):
@@ -270,6 +273,8 @@ def build_stats(records):
                                 "rho2_mean": round(sum(rho2) / len(rho2), 3) if rho2 else None},
                       "final_zone_heatmap": {"size": HEAT, "max": round(mx, 4), "data_b64": base64.b64encode(raw).decode()},
                       "water": water,
+                      # การขยับแยกตามเฟสของวงเดิม (เฟสต้นกับท้ายอาจขยับต่างกัน) — โปรแกรมใช้เมื่อเฟสนั้นมี >= 40 ครั้ง
+                      "shift_by_phase": {str(k): v for k, v in sorted(by_phase.items()) if v["n"] >= 10},
                       "white_center_heatmap_by_phase": {}}
     return {"version": 1, "generated": dt.date.today().isoformat(),
             "date_range": [dates[0][:10], dates[-1][:10]] if dates else [], "maps": maps,

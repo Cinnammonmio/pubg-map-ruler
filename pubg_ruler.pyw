@@ -30,7 +30,7 @@ if IS_WIN:
         try: ctypes.windll.user32.SetProcessDPIAware()
         except Exception: pass
 
-VERSION = "4.8.0"
+VERSION = "4.9.0"
 # อัปเดตอัตโนมัติ: ดึงจาก GitHub Releases ของ repo นี้ (ไฟล์ .exe + .sha256 สำหรับตรวจความถูกต้อง)
 UPDATE_REPO = "Cinnammonmio/pubg-map-ruler"
 UPDATE_ASSET = "PUBG_Map_Ruler.exe"
@@ -315,6 +315,10 @@ EN = {
     "ขยับจากกลางวงเดิมราว {0} (ไกลสุด {1})": "Usually moves ~{0} from the current center (max {1})",
     "ทุกทิศโอกาสพอๆ กัน — ทิศที่สูงกว่าเล็กน้อยยังไม่ชัด": "All directions are about equally likely — small differences aren't meaningful yet",
     "ลูกศร = โอกาสแต่ละทิศ · วงประ = ตำแหน่งตัวอย่าง 3 ทิศที่น่าจะเป็นที่สุด": "Arrows = chance per direction · dashed = example spots for the 3 most likely directions",
+    "วงถัดไป{0} ~{1}": "Next circle{0} ~{1}",
+    "เส้นยิ่งเข้มหนา = วงถัดไปมีโอกาสไปตรงนั้นมาก (ทุกตำแหน่งที่เป็นไปได้)": "Darker, thicker line = more likely spot for the next circle (all possible spots shown)",
+    "ระยะ/ทิศที่วงขยับ: สถิติเฟส {0} ({1} ครั้ง) · ขนาดวงจาก {2} แมตช์": "Move distance/direction: phase {0} stats ({1} moves) · sizes from {2} matches",
+    "ทุกทิศโอกาสพอๆ กัน": "All directions are about equally likely",
 }
 
 
@@ -1112,6 +1116,12 @@ def detect_overlays(cap, view, grid=None, mpp=None, phase_radii_m=None):
     return out
 
 
+def mix_hex(c1, c2, t):
+    """ผสมสี #rrggbb สองสีตามสัดส่วน t (0 = c1, 1 = c2)"""
+    a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]; b = [int(c2[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(a, b))
+
+
 def zone_predict(cur, radii, shift=None, toward=None, n=8000, seed=11, water_at=None, gamma=0.0):
     """วงที่คาดว่าจะเป็นแต่ละเฟส = ค่ากลางของตำแหน่งจุดกลางที่เป็นไปได้ (Monte Carlo ตามสถิติ หรือสุ่มสม่ำเสมอ)
     water_at(xs, ys) -> 1 = น้ำ/นอกแมพ: ถ่วงน้ำหนักแต่ละตำแหน่งด้วย (สัดส่วนพื้นดิน)^gamma (วงเลี่ยงน้ำ)
@@ -1209,6 +1219,7 @@ class App:
         self.zones, self.zone_pts = [], []  # วงโซนที่วาด (cx, cy, r[, เฟส]) สูงสุด 2 วง / จุดที่กำลังคลิก
         self.marks = []  # หมุดมาร์กที่เจอในภาพจับ (x, y, สี)
         self.plane_auto = False; self._zpred = None; self._water = {}
+        self.hist = []  # ประวัติสำหรับย้อน (จุดวัด / เส้นบิน / จุดโดด / วงโซน / มาร์ก)
         self.cfg.setdefault("zone_ratio", 0.6)
         self.zone_ratio_var = tk.StringVar(value=f"{self.cfg['zone_ratio']:g}")
         self.zone_ratio_var.trace_add("write", lambda *a: self._on_zone_ratio())
@@ -1312,6 +1323,7 @@ class App:
     # ---------- modes ----------
     def set_mode(self, m):
         if m == "plane":
+            if self.plane: self.push()
             self.plane = []; self.mode = "plane"
         elif m == "zone":
             self.zone_pts = []; self.mode = "zone"
@@ -1332,9 +1344,9 @@ class App:
         elif self.pts or not (self.target or self.zones or self.marks):
             self.clear()
         elif self.target:
-            self.target = None; self.update()
+            self.push(); self.target = None; self.update()
         else:
-            self.zones = []; self.marks = []; self.update()
+            self.push(); self.zones = []; self.marks = []; self.update()
 
     # ---------- map sources ----------
     def km(self):
@@ -1417,7 +1429,7 @@ class App:
     # ---------- view ----------
     def reset_view(self):
         self.pts = []; self.plane = []; self.target = None; self.zones = []; self.zone_pts = []; self.marks = []
-        self.plane_auto = False
+        self.plane_auto = False; self.hist = []
         if self.mode in ("plane", "zone"): self.mode = self.prev_mode
         self.fit()
 
@@ -1676,6 +1688,7 @@ class App:
     def apply_detected(self, ov):
         """ใส่เครื่องมือที่เจอในภาพจับ (เฉพาะที่ผู้ใช้ยังไม่ได้วาดเอง) -> รายชื่อสิ่งที่วาดให้"""
         got = []
+        self.push()
         if ov.get("plane") and not self.plane:
             (ax, ay), (bx, by) = ov["plane"]
             self.plane = [(float(ax), float(ay)), (float(bx), float(by))]; self.plane_auto = True
@@ -1697,7 +1710,7 @@ class App:
 
     def flip_plane(self):
         if len(self.plane) == 2:
-            self.plane.reverse(); self.flash(T("สลับทิศเส้นบินแล้ว"), warn=False); self.update()
+            self.push(); self.plane.reverse(); self.flash(T("สลับทิศเส้นบินแล้ว"), warn=False); self.update()
 
     # ---------- วงโซนตามขนาดเฟส ----------
     def phase_radii_m(self, name=None):
@@ -1803,7 +1816,8 @@ class App:
         mpp, ox, oy = ov["mpp"], ov["ox"], ov["oy"]
         tom = lambda p: (ox + p[0] * mpp, oy + p[1] * mpp)  # พิกเซลภาพจับ -> เมตรบนแมพ
         x0, y0, x1, y1 = ov["view"]
-        self._carry = {"a": self._annots(tom), "view": (*tom((x0, y0)), *tom((x1, y1))), "auto": self.plane_auto}
+        self._carry = {"a": self._annots(tom), "view": (*tom((x0, y0)), *tom((x1, y1))), "auto": self.plane_auto,
+                       "undo": bool(self.hist)}
         self.overlay_on = True
         self.map_name = self.jump_edit = self.cfg["map"] = ov["map"]
         if self.panel: self.load_jump_vars()
@@ -1819,6 +1833,7 @@ class App:
         self.zones = [(z[0] * fpm, z[1] * fpm, z[2] * fpm) + tuple(z[3:]) for z in zones]
         self.marks = [f(m[:2]) + (m[2],) for m in marks]
         self.plane_auto = bool(c.get("auto"))
+        self.hist = [([], [], None, [], [], False)] if c.get("undo") else []  # ย้อนสิ่งที่วาดไว้ได้ (ย้อนครั้งเดียวกลับเป็นว่าง)
         vx0, vy0 = [max(0.0, v * fpm) for v in c["view"][:2]]
         vx1, vy1 = min(self.W, c["view"][2] * fpm), min(self.H, c["view"][3] * fpm)
         if vx1 - vx0 > 10 and vy1 - vy0 > 10:
@@ -1929,10 +1944,11 @@ class App:
                     self.flash(T("บันทึกสเกลแล้ว: 1 พิกเซล = {0:.2f} ม. ({1})").format(self.mpp, self.map_name), warn=False)
                 self.cal_mode = False; self.cal_pts = []
         elif self.mode == "plane":
-            self.plane.append((x, y))
+            self.push(); self.plane.append((x, y)); self.plane_auto = False
             if len(self.plane) == 2:
                 self.mode = self.prev_mode
         elif self.mode == "zone" and self.phase_table():
+            self.push()
             ph = self.zone_phase_sel(); r = dict(self.phase_table())[ph]
             self.zones = [z for z in self.zones if not (len(z) > 3 and z[3] == ph)] + [(x, y, r, ph)]
             self.zones = self.zones[-2:]; self.mode = self.prev_mode
@@ -1943,8 +1959,9 @@ class App:
                 if cc is None or cc[2] > 3 * max(self.W, self.H):
                     self.flash(T("3 จุดเกือบเป็นเส้นตรง — คลิกให้ห่างกันรอบขอบวง"))
                 else:
-                    self.zones = (self.zones + [cc])[-2:]
+                    self.push(); self.zones = (self.zones + [cc])[-2:]
         elif self.mpp:
+            self.push()
             if self.mode == "two" and len(self.pts) >= 2: self.pts = []
             self.pts.append((x, y))
         self.update()
@@ -1961,17 +1978,31 @@ class App:
         if final: self.render(); self.save()
         else: self.request_render(fast=True)
 
+    def _snap(self):
+        return (list(self.pts), list(self.plane), self.target, list(self.zones), list(self.marks), self.plane_auto)
+
+    def push(self):
+        """จำสถานะก่อนแก้ไข เพื่อให้ย้อนได้ทีละขั้น"""
+        self.hist.append(self._snap())
+        del self.hist[:-60]
+
     def undo(self):
+        """ย้อนขั้นล่าสุด: จุดปรับสเกล / จุดวงที่กำลังคลิก ก่อน แล้วค่อยย้อนทุกอย่างที่วาดตามลำดับ"""
         if self.cal_mode and self.cal_pts: self.cal_pts.pop()
-        elif self.mode == "plane" and self.plane: self.plane.pop()
         elif self.mode == "zone" and self.zone_pts: self.zone_pts.pop()
-        elif self.pts: self.pts.pop()
+        elif self.hist:
+            self.pts, self.plane, self.target, self.zones, self.marks, self.plane_auto = self.hist.pop()
+            self.pts, self.plane, self.zones, self.marks = list(self.pts), list(self.plane), list(self.zones), list(self.marks)
+            if len(self.plane) == 1: self.mode = "plane"  # กำลังวาดเส้นบินค้างไว้
+            elif self.mode == "plane": self.mode = self.prev_mode
         self.update()
 
     def clear(self):
+        if self.pts: self.push()
         self.pts = []; self.update()
 
     def clear_plane(self):
+        if self.plane: self.push()
         self.plane = []
         if self.mode == "plane": self.mode = self.prev_mode
         self.update()
@@ -1988,6 +2019,7 @@ class App:
         """Ctrl+คลิกขวา = ปัก/ย้ายจุดโดด, Ctrl+คลิกขวาที่จุดเดิม = ลบ (ไม่ยุ่งกับจุดวัดระยะ)"""
         if self.hit(e.x, e.y): return "break"
         x, y = (e.x - self.tx) / self.s, (e.y - self.ty) / self.s
+        self.push()
         if self.target and math.hypot((self.target[0] - x) * self.s, (self.target[1] - y) * self.s) < 12 * self.k:
             self.target = None
         else:
@@ -2089,13 +2121,19 @@ class App:
             radii = [R * ratio ** (j + 1) for j in range(ahead)]
             src = "measured" if measured else "default"
         rn = radii[0]
-        shift = ms.get("shift") if ms and ms.get("shift", {}).get("n", 0) >= 30 else None
+        shift, shift_src = None, None
+        bp = ((ms or {}).get("shift_by_phase") or {}).get(str(phase)) if phase else None
+        if bp and bp.get("n", 0) >= 40:  # การขยับของวงเฟสนี้โดยเฉพาะ (เฟสต้นกับเฟสท้ายขยับต่างกัน)
+            shift, shift_src = bp, ("phase", phase, bp["n"])
+        elif ms and ms.get("shift", {}).get("n", 0) >= 30:
+            shift, shift_src = ms["shift"], ("all", None, ms["shift"]["n"])
         zc = {"cur": cur, "prev": prev if measured else None, "ratio": rn / R, "measured": measured,
               "rn": rn, "a": R - rn, "radii": radii, "src": src, "phase": phase, "last": last,
               "shift": shift, "toward": self.map_center_px(), "matches": ms.get("matches") if ms else 0,
-              "analytic": shift is None and len(radii) == 1}
+              "analytic": shift is None and len(radii) == 1, "shift_src": shift_src}
         zc["pred"], zc["samples"] = self.zone_pred(zc)
         zc["dirs"], zc["move"] = self.zone_dirs(zc)
+        zc["cands"] = self.zone_cands(zc)
         return zc
 
     def zone_dirs(self, zc):
@@ -2113,6 +2151,23 @@ class App:
             if m.any(): out.append((DIRS[i], float(m.mean()), float(smp[0][m].mean()), float(smp[1][m].mean())))
         out.sort(key=lambda d: -d[1])
         return out, float(np.median(np.hypot(dx, dy)))
+
+    def zone_cands(self, zc):
+        """ทุกตำแหน่งที่วงถัดไปไปได้: แบ่งพื้นที่จุดกลางที่เป็นไปได้ (รัศมี R−r) เป็น 17 ช่อง
+        (กลาง 1 + วงใน 8 ทิศ + วงนอก 8 ทิศ) -> [(โอกาส, x, y)] จากจุดสุ่มตามสถิติจริง + เลี่ยงน้ำ"""
+        smp = zc.get("samples")
+        if smp is None or np is None or zc["a"] <= 0: return []
+        cx, cy = zc["cur"][0], zc["cur"][1]
+        dx, dy = smp[0] - cx, smp[1] - cy
+        rho = np.hypot(dx, dy) / zc["a"]
+        ring = np.digitize(rho, [math.sqrt(1 / 17), math.sqrt(9 / 17)])  # ทุกช่องพื้นที่เท่ากัน -> เทียบโอกาสกันได้ตรงๆ
+        sec = np.round(((np.degrees(np.arctan2(dx, -dy)) + 360) % 360) / 45).astype(int) % 8
+        cell = np.where(ring == 0, 0, 1 + (ring - 1) * 8 + sec)
+        out = []
+        for i in range(17):
+            m = cell == i
+            if m.any(): out.append((float(m.mean()), float(smp[0][m].mean()), float(smp[1][m].mean())))
+        return sorted(out, key=lambda c: -c[0])
 
     def ensure_zheat(self, zc):
         """คำนวณ heatmap ใหม่เมื่อวง/ค่าตั้งเปลี่ยน (เก็บไว้ใช้ตอนวาดทุกเฟรม)"""
@@ -2393,25 +2448,16 @@ class App:
                 oval(d, outline=col, width=1.5 * k, dash=(5, 4))
                 self._pill(gx + d * s * math.cos(ang), gy - d * s * math.sin(ang), f"{q * 100:.0f}%", "#0d2414", col,
                            F(8, True), tg, padx=5, pady=1)
-            if not heat and zc.get("dirs"):  # ทิศที่วงถัดไปไปได้ (ไม่ใช่วงเฉลี่ยตรงกลาง)
-                cols = ("#c8f7d5", "#8fd3a4", "#6fae84")
-                for j, (dn, pr, qx, qy) in reversed(list(enumerate(zc["dirs"][:3]))):  # วงตัวอย่าง 3 ทิศ
-                    X1, Y1, rr = X(qx), Y(qy), rn * s
-                    c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline="#0d1014", width=(3.5 if j == 0 else 3) * k, tags=tg)
-                    c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline=cols[j], width=(2 if j == 0 else 1.5) * k,
-                                  dash=(10, 6) if j == 0 else (5, 5), tags=tg)
-                pmax = zc["dirs"][0][1]
-                for j, (dn, pr, qx, qy) in enumerate(zc["dirs"]):  # ลูกศร 8 ทิศ ยาวตามโอกาส
-                    ang = math.radians(DIRS.index(dn) * 45)
-                    L_ = max(0.18, pr / pmax) * a * 0.95 * s
-                    ex, ey = gx + L_ * math.sin(ang), gy - L_ * math.cos(ang)
-                    col = cols[j] if j < 3 else "#5f7f6a"
-                    c.create_line(gx, gy, ex, ey, fill="#0d1014", width=5 * k, tags=tg)
-                    c.create_line(gx, gy, ex, ey, fill=col, width=(3 if j < 3 else 2) * k, arrow="last",
-                                  arrowshape=(10 * k, 12 * k, 4.5 * k), tags=tg)
-                    if j < 3:
-                        self._pill(ex + 14 * k * math.sin(ang), ey - 14 * k * math.cos(ang), f"{dn} {pr * 100:.0f}%",
-                                   "#0d2414", col, F(9, True), tg, padx=6, pady=1)
+            if not heat and zc.get("cands"):  # ทุกตำแหน่งที่วงถัดไปไปได้ — เส้นยิ่งเข้มหนา โอกาสยิ่งสูง
+                pmax = zc["cands"][0][0]; rr = rn * s
+                for pr, qx, qy in reversed(zc["cands"]):
+                    t = pr / pmax
+                    if t < 0.12: continue
+                    X1, Y1 = X(qx), Y(qy)
+                    if t > 0.55:
+                        c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline="#0d1014", width=(1.5 + 3 * t) * k, tags=tg)
+                    c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline=mix_hex("#2f4a3a", "#e6ffee", t ** 1.3),
+                                  width=(0.8 + 2.4 * t) * k, dash=() if t > 0.55 else (6, 4), tags=tg)
             c.create_line(gx - 6 * k, gy, gx + 6 * k, gy, fill="#ffd166", width=1.5 * k, tags=tg)
             c.create_line(gx, gy - 6 * k, gx, gy + 6 * k, fill="#ffd166", width=1.5 * k, tags=tg)
             oval(R, outline="#0d1014", width=5 * k); oval(R, outline="white", width=2.5 * k)
@@ -2560,14 +2606,16 @@ class App:
             lines = [(T("วงขาว เฟส {0} · รัศมี {1}").format(zc["phase"], L(R)) if zc["phase"] else T("วงขาว รัศมี {0}").format(L(R)), TEXT)]
             if zc["src"] == "final":
                 lines.append((T("วงสุดท้ายแล้ว — จะหดเป็นจุดในวงนี้ (ตามสถิติ)"), "#c8f7d5"))
-            if zc["src"] != "final" and zc.get("dirs"):
+            if zc["src"] != "final" and zc.get("cands"):
                 ph_txt = T(" (เฟส {0})").format(zc["phase"] + 1) if zc["phase"] else ""
-                lines.append((T("วงถัดไป{0} ~{1} ไปทางไหน:").format(ph_txt, L(zc["rn"])), "#c8f7d5"))
-                lines.append(("   ".join(f"{dn} {pr * 100:.0f}%" for dn, pr, _, _ in zc["dirs"][:3]), "#c8f7d5"))
+                lines.append((T("วงถัดไป{0} ~{1}").format(ph_txt, L(zc["rn"])), "#c8f7d5"))
                 lines.append((T("ขยับจากกลางวงเดิมราว {0} (ไกลสุด {1})").format(L(zc["move"]), L(zc["a"])), TEXT))
-                if zc["dirs"][0][1] < 1.3 / 8:  # ทิศที่มากสุดยังไม่ต่างจากสุ่มเท่าๆ กันชัดเจน
-                    lines.append((T("ทุกทิศโอกาสพอๆ กัน — ทิศที่สูงกว่าเล็กน้อยยังไม่ชัด"), MUTED))
-            if zc["src"] == "stats" and zc["shift"]:
+                if zc.get("dirs") and zc["dirs"][0][1] < 1.3 / 8:  # ทิศที่มากสุดยังไม่ต่างจากสุ่มเท่าๆ กันชัดเจน
+                    lines.append((T("ทุกทิศโอกาสพอๆ กัน"), MUTED))
+            ss = zc.get("shift_src")
+            if zc["src"] == "stats" and ss and ss[0] == "phase":
+                lines.append((T("ระยะ/ทิศที่วงขยับ: สถิติเฟส {0} ({1} ครั้ง) · ขนาดวงจาก {2} แมตช์").format(ss[1], ss[2], zc["matches"]), MUTED))
+            elif zc["src"] == "stats" and zc["shift"]:
                 lines.append((T("ขนาดวงและทิศที่วงชอบขยับ จากสถิติ {0} แมตช์").format(zc["matches"]), MUTED))
             elif zc["src"] in ("stats", "table"):
                 lines.append((T("ขนาดวงจากข้อมูลจริง · ตำแหน่งสุ่ม (ยังไม่มีสถิติแมพนี้)"), MUTED))
@@ -2580,7 +2628,7 @@ class App:
             elif zc["src"] == "default":
                 lines.append((T("วงถัดไป ~{0} (ย่อ ×{1:.2f} ค่าตั้งต้น)").format(L(zc["rn"]), zc["ratio"]), MUTED))
             if heat: lines.append((T("สีเขียว = โอกาสอยู่ในวง · ชี้เมาส์ดู %"), MUTED))
-            elif zc["radii"]: lines.append((T("ลูกศร = โอกาสแต่ละทิศ · วงประ = ตำแหน่งตัวอย่าง 3 ทิศที่น่าจะเป็นที่สุด"), MUTED))
+            elif zc["radii"]: lines.append((T("เส้นยิ่งเข้มหนา = วงถัดไปมีโอกาสไปตรงนั้นมาก (ทุกตำแหน่งที่เป็นไปได้)"), MUTED))
             who = (T("จุดล่าสุด"), self.pts[-1]) if self.pts else ((T("จุดโดด"), self.target) if self.target else None)
             if who:
                 d = math.hypot(who[1][0] - cx, who[1][1] - cy)

@@ -12,7 +12,8 @@ PUBG Map Ruler v4 - โปรแกรมวัดระยะบนแมพ PU
 
 ต้องมี: Python 3.9+ และ Pillow  (pip install pillow)
 """
-import hashlib, json, math, os, queue, subprocess, sys, threading, time, urllib.request
+import hashlib, io, json, math, os, queue, secrets, socket, subprocess, sys, threading, time, urllib.parse, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import tkinter as tk
 from tkinter import filedialog, font as tkfont
 
@@ -30,7 +31,7 @@ if IS_WIN:
         try: ctypes.windll.user32.SetProcessDPIAware()
         except Exception: pass
 
-VERSION = "4.9.2"
+VERSION = "5.0.0"
 # อัปเดตอัตโนมัติ: ดึงจาก GitHub Releases ของ repo นี้ (ไฟล์ .exe + .sha256 สำหรับตรวจความถูกต้อง)
 UPDATE_REPO = "Cinnammonmio/pubg-map-ruler"
 UPDATE_ASSET = "PUBG_Map_Ruler.exe"
@@ -320,6 +321,17 @@ EN = {
     "ระยะ/ทิศที่วงขยับ: สถิติเฟส {0} ({1} ครั้ง) · ขนาดวงจาก {2} แมตช์": "Move distance/direction: phase {0} stats ({1} moves) · sizes from {2} matches",
     "ทุกทิศโอกาสพอๆ กัน": "All directions are about equally likely",
     "วงประ = ตำแหน่งที่วงถัดไปน่าจะไปมากที่สุด · เส้นเข้มหนากว่า = โอกาสสูงกว่า": "Circles = where the next circle most likely goes · darker, thicker = more likely",
+    "ชิดขอบวงเดิม": "Near the old edge",
+    "เพิ่มโอกาสที่วงถัดไปอยู่ใกล้/ชิดขอบวงเดิม (0% = ตามสถิติจริง ซึ่งวงมักค่อนมาทางกลาง)": "Raise the chance that the next circle sits near/touching the old edge (0% = follow real stats, where circles lean to the middle)",
+    "จอที่สอง (iPhone)": "Second screen (iPhone)",
+    "เปิดให้ iPhone ดูแมพ": "Show the map on iPhone",
+    "iPhone ต่อ Wi-Fi เดียวกับคอม แล้วสแกน QR · ซูมตามที่ทำอยู่ (จุดโดด / วงโซน / 2 จุด) · แตะจอ = ซูมวงโซน": "Connect the iPhone to the same Wi-Fi as the PC and scan the QR · zooms to what you're doing (drop point / zone / 2 points) · tap = zoom to the zone",
+    "เปิดไม่ได้: {0}": "Couldn't start: {0}",
+    "ครั้งแรก Windows อาจถามเรื่อง Firewall — กดอนุญาต (Private networks)": "The first time, Windows may ask about the firewall — allow it (Private networks)",
+    "iPhone ที่ต่ออยู่: {0}": "iPhones connected: {0}",
+    "กระโดดตรงนี้ · ไป {0}": "Jump here · {0} to go",
+    "กระโดด": "Jump",
+    "แตะจอ = ซูมวงโซน": "Tap = zoom to zone",
 }
 
 
@@ -1123,7 +1135,7 @@ def mix_hex(c1, c2, t):
     return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(a, b))
 
 
-def zone_predict(cur, radii, shift=None, toward=None, n=8000, seed=11, water_at=None, gamma=0.0):
+def zone_predict(cur, radii, shift=None, toward=None, n=8000, seed=11, water_at=None, gamma=0.0, edge=0.0):
     """วงที่คาดว่าจะเป็นแต่ละเฟส = ค่ากลางของตำแหน่งจุดกลางที่เป็นไปได้ (Monte Carlo ตามสถิติ หรือสุ่มสม่ำเสมอ)
     water_at(xs, ys) -> 1 = น้ำ/นอกแมพ: ถ่วงน้ำหนักแต่ละตำแหน่งด้วย (สัดส่วนพื้นดิน)^gamma (วงเลี่ยงน้ำ)
     คืน (รายการ (cx, cy, r), จุดกลางที่สุ่มได้ของเฟสถัดไป (xs, ys) ไว้คิดโอกาส)"""
@@ -1143,13 +1155,303 @@ def zone_predict(cur, radii, shift=None, toward=None, n=8000, seed=11, water_at=
         else:
             th = rng.random(n) * 2 * np.pi
         xs = xs + a * rho * np.cos(th); ys = ys + a * rho * np.sin(th); Rc = r
-        if water_at is not None and gamma > 0:  # สุ่มใหม่ตามน้ำหนัก -> ตำแหน่งที่ทับน้ำเยอะเหลือน้อยลง
-            w = np.power(np.clip(land_fraction(water_at, xs, ys, r), 1e-3, 1.0), gamma)
+        w = np.ones(n)
+        if water_at is not None and gamma > 0:  # ตำแหน่งที่ทับน้ำเยอะเหลือน้อยลง
+            w *= np.power(np.clip(land_fraction(water_at, xs, ys, r), 1e-3, 1.0), gamma)
+        if edge > 0:  # ชิดขอบวงเดิม: ยิ่งไกลกลาง (ใกล้ขอบ) น้ำหนักยิ่งมาก
+            w *= np.power(np.clip(rho, 1e-3, 1.0), 4.0 * edge)
+        if (water_at is not None and gamma > 0) or edge > 0:
             if w.sum() > 0:
                 idx = rng.choice(n, n, p=w / w.sum()); xs, ys = xs[idx], ys[idx]
         if first is None: first = (xs.copy(), ys.copy())
         out.append((float(xs.mean()), float(ys.mean()), float(r)))
     return out, first
+
+
+PHONE_HTML = r"""<!doctype html>
+<html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d1014">
+<title>PUBG Map Ruler</title>
+<style>
+html,body{margin:0;height:100%;background:#0d1014;overflow:hidden;touch-action:manipulation;-webkit-user-select:none;user-select:none;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+#bar{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 16px 18px;color:#e8ecf1;font-weight:700;
+  font-size:22px;line-height:1.25;background:linear-gradient(#0d1014f0,#0d101400);pointer-events:none}
+#bar small{display:block;font-size:15px;color:#9aa5b1;font-weight:600;margin-top:3px}
+#st{position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom) + 12px);width:10px;height:10px;border-radius:5px;background:#e5484d}
+#hint{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 10px);text-align:center;color:#6b7684;font-size:13px;pointer-events:none}
+</style></head>
+<body><canvas id="c"></canvas><div id="bar">PUBG Map Ruler<small>กำลังเชื่อมต่อคอม…</small></div><div id="hint">แตะจอ = ซูมวงโซน</div><div id="st"></div>
+<script>
+"use strict";
+const K = new URLSearchParams(location.search).get("k");
+const cv = document.getElementById("c"), ctx = cv.getContext("2d");
+const bar = document.getElementById("bar"), stDot = document.getElementById("st"), hint = document.getElementById("hint");
+let S = null, img = null, imgV = null, view = null, goal = null, anim = 0, seq = -1, manual = false, lastBox = "";
+const esc = t => String(t).replace(/[&<>]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c]));
+
+function resize() {
+  const d = window.devicePixelRatio || 1;
+  cv.width = Math.round(innerWidth * d); cv.height = Math.round(innerHeight * d);
+  if (S) { view = fit(currentBox()); } draw();
+}
+addEventListener("resize", resize);
+
+function currentBox() {
+  if (!S) return [0, 0, 1, 1];
+  if (manual && S.zonebox) return S.zonebox;
+  return S.focus.box;
+}
+function fit(b) {  // กรอบ (พิกเซลภาพบนคอม) -> สเกล/เลื่อน ให้พอดีจอมือถือ (เว้นที่แถบบน)
+  const W = innerWidth, H = innerHeight, top = 70, m = 14;
+  const bw = Math.max(b[2] - b[0], 1), bh = Math.max(b[3] - b[1], 1);
+  const s = Math.min((W - 2 * m) / bw, (H - top - 2 * m) / bh);
+  return {s, tx: W / 2 - (b[0] + b[2]) / 2 * s, ty: top + (H - top) / 2 - (b[1] + b[3]) / 2 * s};
+}
+function goTo(v) {  // เลื่อน/ซูมแบบเร็ว (~150 ms) ซูมแบบลอการิทึมให้ดูลื่น
+  if (!view) { view = v; draw(); return; }
+  const a = {...view}, t0 = performance.now(); goal = v; cancelAnimationFrame(anim);
+  const cx = innerWidth / 2, cy = innerHeight / 2;
+  const wa = {x: (cx - a.tx) / a.s, y: (cy - a.ty) / a.s}, wb = {x: (cx - v.tx) / v.s, y: (cy - v.ty) / v.s};
+  const step = t => {
+    const u = Math.min(1, (t - t0) / 150), e = 1 - Math.pow(1 - u, 3);
+    const s = Math.exp(Math.log(a.s) + (Math.log(v.s) - Math.log(a.s)) * e);
+    const wx = wa.x + (wb.x - wa.x) * e, wy = wa.y + (wb.y - wa.y) * e;
+    view = {s, tx: cx - wx * s, ty: cy - wy * s}; draw();
+    if (u < 1) anim = requestAnimationFrame(step);
+  };
+  anim = requestAnimationFrame(step);
+}
+
+function draw() {
+  const d = window.devicePixelRatio || 1;
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  ctx.fillStyle = "#0d1014"; ctx.fillRect(0, 0, innerWidth, innerHeight);
+  if (!S || !view) return;
+  const {s, tx, ty} = view, X = x => x * s + tx, Y = y => y * s + ty;
+  if (img && img.complete && img.naturalWidth) {
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, tx, ty, S.W * s, S.H * s);
+  } else {  // ยังไม่มีภาพ: กริด 1 กม.
+    ctx.fillStyle = "#222925"; ctx.fillRect(tx, ty, S.W * s, S.H * s);
+    if (S.mpp) { const st = 1000 / S.mpp * s; ctx.strokeStyle = "rgba(255,255,255,.12)"; ctx.lineWidth = 1;
+      for (let x = tx; x <= tx + S.W * s + 1; x += st) { ctx.beginPath(); ctx.moveTo(x, ty); ctx.lineTo(x, ty + S.H * s); ctx.stroke(); }
+      for (let y = ty; y <= ty + S.H * s + 1; y += st) { ctx.beginPath(); ctx.moveTo(tx, y); ctx.lineTo(tx + S.W * s, y); ctx.stroke(); } }
+  }
+  const circle = (x, y, r, col, w, dash) => { ctx.beginPath(); ctx.setLineDash(dash || []); ctx.lineWidth = w; ctx.strokeStyle = col;
+    ctx.arc(X(x), Y(y), Math.max(r * s, 1), 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); };
+  const dot = (x, y, r, fill, line) => { ctx.beginPath(); ctx.arc(X(x), Y(y), r, 0, Math.PI * 2); ctx.fillStyle = fill; ctx.fill();
+    if (line) { ctx.lineWidth = 2; ctx.strokeStyle = line; ctx.stroke(); } };
+  const pill = (x, y, text, fg, bg, size) => { ctx.font = "700 " + (size || 14) + "px -apple-system,system-ui,sans-serif";
+    const w = ctx.measureText(text).width + 14, h = (size || 14) + 10; ctx.fillStyle = bg;
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, y - h / 2, w, h, h / 2); else ctx.rect(x - w / 2, y - h / 2, w, h); ctx.fill();
+    ctx.fillStyle = fg; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(text, x, y + 1); };
+  // วงโซน: วงใหญ่ = วงฟ้าเดิม, วงเล็กสุด = วงขาว
+  const zs = [...S.zones].sort((a, b) => b[2] - a[2]);
+  zs.forEach((z, i) => { const white = i === zs.length - 1;
+    if (!white) circle(z[0], z[1], z[2], "#3d7bff", 3);
+    else { circle(z[0], z[1], z[2], "#0d1014", 6); circle(z[0], z[1], z[2], "#ffffff", 3); } });
+  // วงที่คาด: อันดับ 1 เส้นทึบสว่าง, อันดับ 2–3 เส้นประจาง
+  S.picks.forEach((p, i) => { if (i === 0) { circle(p[0], p[1], p[2], "#0d1014", 6); circle(p[0], p[1], p[2], "#e6ffee", 3.5); }
+    else circle(p[0], p[1], p[2], "rgba(156,196,170," + (i === 1 ? 0.7 : 0.42) + ")", 2, [9, 7]); });
+  // เส้นบิน (ยืดยาวสุดแมพ) + ลูกศรทิศ
+  if (S.plane.length === 2) {
+    const [a, b] = S.plane, dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, e = (S.W + S.H) * 2;
+    ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(X(a[0] - ux * e), Y(a[1] - uy * e)); ctx.lineTo(X(a[0] + ux * e), Y(a[1] + uy * e));
+    ctx.lineWidth = 6; ctx.strokeStyle = "#06141b"; ctx.stroke();
+    ctx.setLineDash([16, 9]); ctx.lineWidth = 3; ctx.strokeStyle = "#4fc3f7"; ctx.stroke(); ctx.setLineDash([]);
+    const hx = X(b[0]), hy = Y(b[1]); ctx.beginPath(); ctx.moveTo(hx, hy);
+    ctx.lineTo(hx - ux * 18 - uy * 8, hy - uy * 18 + ux * 8); ctx.lineTo(hx - ux * 18 + uy * 8, hy - uy * 18 - ux * 8); ctx.closePath();
+    ctx.fillStyle = "#4fc3f7"; ctx.fill();
+  }
+  // เส้นวัดระยะ
+  if (S.pts.length > 1) {
+    ctx.beginPath(); S.pts.forEach((p, i) => i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])));
+    ctx.lineJoin = ctx.lineCap = "round"; ctx.lineWidth = 7; ctx.strokeStyle = "#0d1014"; ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+    for (let i = 1; i < S.pts.length; i++) { const a = S.pts[i - 1], b = S.pts[i];
+      pill((X(a[0]) + X(b[0])) / 2, (Y(a[1]) + Y(b[1])) / 2, S.seg[i - 1] || "", "#e8ecf1", "#0d1014", 14); }
+  }
+  S.pts.forEach((p, i) => dot(p[0], p[1], 7, i ? "#f2a93b" : "#ffffff", "#0d1014"));
+  // หมุดมาร์กจากในเกม
+  S.marks.forEach(m => { ctx.beginPath(); ctx.moveTo(X(m[0]), Y(m[1])); ctx.lineTo(X(m[0]), Y(m[1]) - 12); ctx.lineWidth = 3; ctx.strokeStyle = "#0d1014"; ctx.stroke();
+    ctx.beginPath(); ctx.arc(X(m[0]), Y(m[1]) - 12, 7, 0, Math.PI * 2); ctx.fillStyle = m[2]; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#0d1014"; ctx.stroke(); });
+  // จุดโดด + จุดกระโดด
+  if (S.target) {
+    const t = S.target, j = S.jump;
+    if (j) {
+      circle(t[0], t[1], j.D, "rgba(159,179,194,.8)", 1.5, [3, 6]);
+      ctx.beginPath(); ctx.moveTo(X(j.x), Y(j.y)); ctx.lineTo(X(t[0]), Y(t[1])); ctx.lineWidth = 6; ctx.strokeStyle = "#0d1014"; ctx.stroke();
+      ctx.setLineDash([11, 7]); ctx.lineWidth = 3; ctx.strokeStyle = "#e5484d"; ctx.stroke(); ctx.setLineDash([]);
+      dot(j.x, j.y, 11, "#4fc3f7", "#ffffff");
+      pill(X(j.x), Y(j.y) - 26, S.lbl.jump, "#06212e", "#4fc3f7", 15);
+      circle(t[0], t[1], j.dive, "#ffb3b5", 2, [7, 5]);
+    }
+    circle(t[0], t[1], 14 / s, "#0d1014", 6); circle(t[0], t[1], 14 / s, "#e5484d", 3.5);
+    dot(t[0], t[1], 3, "#ffffff");
+    pill(X(t[0]), Y(t[1]) + 28, S.lbl.target, "#ffffff", "#e5484d", 14);
+  }
+}
+
+function onState(st) {
+  S = st;
+  if (st.v !== imgV) {
+    imgV = st.v; img = null;
+    if (st.v) { const im = new Image(), v = st.v; im.onload = () => { if (imgV === v) { img = im; draw(); } };
+      im.onerror = () => setTimeout(() => { if (imgV === v) im.src = "/img?k=" + K + "&v=" + encodeURIComponent(v) + "&r=" + Date.now(); }, 800);
+      im.src = "/img?k=" + K + "&v=" + encodeURIComponent(v); }
+  }
+  setBar();
+  hint.style.display = st.zonebox ? "block" : "none"; hint.textContent = st.lbl.hint;
+  if (st.focus.seq !== seq) { seq = st.focus.seq; manual = false; }   // คอมเปลี่ยนสิ่งที่ทำ -> ซูมตามคอม
+  setBar();
+  const box = JSON.stringify(currentBox());
+  if (box !== lastBox || !view) { lastBox = box; goTo(fit(currentBox())); } else draw();
+}
+
+function setBar() {  // แถบบน: ข้อมูลของสิ่งที่กำลังดู (แตะจอแล้ว = ข้อมูลวง)
+  const lines = (manual && S.zinfo && S.zinfo.length) ? S.zinfo : S.info;
+  bar.innerHTML = lines.map((t, i) => i ? "<small>" + esc(t) + "</small>" : esc(t)).join("") || "PUBG Map Ruler";
+}
+// แตะจอ = ซูมไปวงโซน (กดอีกทีก็ยังเป็นวงโซน จนกว่าคอมจะเปลี่ยนสิ่งที่ทำ)
+cv.addEventListener("click", () => {
+  if (!S) return;
+  manual = !!S.zonebox; lastBox = JSON.stringify(currentBox()); setBar();
+  goTo(fit(manual ? S.zonebox : [0, 0, S.W, S.H]));
+});
+
+function connect() {
+  const es = new EventSource("/events?k=" + encodeURIComponent(K));
+  es.onopen = () => { stDot.style.background = "#4cd964"; };
+  es.onmessage = e => { stDot.style.background = "#4cd964"; try { onState(JSON.parse(e.data)); } catch (_) {} };
+  es.onerror = () => { stDot.style.background = "#e5484d"; };
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && S) draw(); });
+resize(); connect();
+</script>
+</body></html>
+"""
+
+
+def local_ip():
+    """IP ของคอมในวง Wi-Fi บ้าน (ไม่ได้ส่งข้อมูลออกเน็ต แค่ให้ระบบเลือกการ์ดเครือข่าย)"""
+    s_ = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s_.connect(("10.255.255.255", 1)); return s_.getsockname()[0]
+    except Exception:
+        return "127.0.0.1"
+    finally:
+        s_.close()
+
+
+class PhoneServer:
+    """เว็บเซิร์ฟเวอร์เล็กๆ ในวงแลน ให้ iPhone เปิดดู: หน้าเว็บ + ภาพแมพ (JPEG) + สถานะแบบ push (Server-Sent Events)
+    ต้องมีรหัส (token) ใน URL ทุกครั้ง"""
+
+    def __init__(self, token, on_change=None, port=8765, host="0.0.0.0"):
+        self.token, self.port0, self.on_change, self.host = token, port, on_change, host
+        self.clients = []; self.lock = threading.Lock()
+        self.state = "{}"; self.img_v = None; self.img = b""; self.img_ready = threading.Condition()
+        self.httpd = None; self.port = port
+
+    def url(self):
+        return f"http://{local_ip()}:{self.port}/?k={self.token}"
+
+    def start(self):
+        srv = self
+        class H(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            def log_message(self, *a): pass
+            def _ok(self):
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                if q.get("k", [""])[0] != srv.token:
+                    self.send_response(403); self.send_header("Content-Length", "0"); self.end_headers(); return None
+                return q
+            def do_GET(self):
+                q = self._ok()
+                if q is None: return
+                path = urllib.parse.urlparse(self.path).path
+                if path == "/":
+                    b = PHONE_HTML.encode("utf-8")
+                    self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(b)))
+                    self.end_headers(); self.wfile.write(b)
+                elif path == "/img":
+                    want = q.get("v", [""])[0]
+                    with srv.img_ready:
+                        srv.img_ready.wait_for(lambda: srv.img_v == want and srv.img, timeout=20)
+                        b = srv.img if srv.img_v == want else b""
+                    if not b:
+                        self.send_response(404); self.send_header("Content-Length", "0"); self.end_headers(); return
+                    self.send_response(200); self.send_header("Content-Type", "image/jpeg")
+                    self.send_header("Cache-Control", "max-age=86400"); self.send_header("Content-Length", str(len(b)))
+                    self.end_headers(); self.wfile.write(b)
+                elif path == "/events":
+                    self.send_response(200); self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Cache-Control", "no-cache"); self.send_header("Connection", "keep-alive")
+                    self.send_header("X-Accel-Buffering", "no"); self.end_headers()
+                    mq = queue.Queue()
+                    with srv.lock: srv.clients.append(mq)
+                    if srv.on_change: srv.on_change()
+                    try:
+                        if srv.state != "{}":
+                            self.wfile.write(f"data: {srv.state}\n\n".encode("utf-8")); self.wfile.flush()
+                        while True:
+                            try: msg = mq.get(timeout=15)
+                            except queue.Empty: msg = ""
+                            if msg is None: break
+                            # ส่งแค่สถานะล่าสุด (ทิ้งที่ค้างคิว) -> iPhone ตามทันเสมอ
+                            while not mq.empty():
+                                nxt = mq.get_nowait()
+                                if nxt is None: msg = None; break
+                                msg = nxt
+                            if msg is None: break
+                            self.wfile.write((f"data: {msg}\n\n" if msg else ": ping\n\n").encode("utf-8")); self.wfile.flush()
+                    except Exception:
+                        pass
+                    finally:
+                        with srv.lock:
+                            if mq in srv.clients: srv.clients.remove(mq)
+                        if srv.on_change: srv.on_change()
+                    self.close_connection = True
+                else:
+                    self.send_response(404); self.send_header("Content-Length", "0"); self.end_headers()
+        last = None
+        for port in range(self.port0, self.port0 + 10):
+            try:
+                self.httpd = ThreadingHTTPServer((self.host, port), H); self.port = port; break
+            except OSError as ex:
+                last = ex
+        if not self.httpd: raise last or OSError("no port")
+        self.httpd.daemon_threads = True
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    def stop(self):
+        with self.lock:
+            for mq in self.clients: mq.put(None)
+        if self.httpd:
+            threading.Thread(target=lambda h=self.httpd: (h.shutdown(), h.server_close()), daemon=True).start()
+
+    def publish(self, state):
+        self.state = state
+        with self.lock:
+            for mq in self.clients: mq.put(state)
+
+    def prepare_image(self, v, pyr):
+        """ภาพสำหรับ iPhone: ย่อไม่เกิน 4096 px แล้วเข้ารหัส JPEG (เบื้องหลัง ไม่ให้โปรแกรมค้าง)"""
+        def work():
+            im = next((lv for lv in pyr if max(lv.size) <= 4096), pyr[-1])
+            buf = io.BytesIO(); im.convert("RGB").save(buf, "JPEG", quality=82)
+            with self.img_ready:
+                self.img_v, self.img = v, buf.getvalue(); self.img_ready.notify_all()
+        with self.img_ready:
+            self.img_v, self.img = v, b""
+        threading.Thread(target=work, daemon=True).start()
 
 
 class Switch(tk.Canvas):
@@ -1221,11 +1523,14 @@ class App:
         self.marks = []  # หมุดมาร์กที่เจอในภาพจับ (x, y, สี)
         self.plane_auto = False; self._zpred = None; self._water = {}
         self.hist = []  # ประวัติสำหรับย้อน (จุดวัด / เส้นบิน / จุดโดด / วงโซน / มาร์ก)
+        self.focus_kind, self.focus_seq = "map", 0  # สิ่งที่ผู้ใช้กำลังทำ (ให้ iPhone ซูมตาม)
+        self.phone = None; self._phone_job = None; self._phone_img_v = None
         self.cfg.setdefault("zone_ratio", 0.6)
         self.zone_ratio_var = tk.StringVar(value=f"{self.cfg['zone_ratio']:g}")
         self.zone_ratio_var.trace_add("write", lambda *a: self._on_zone_ratio())
         for key, v in (("zone_ahead", 1), ("zone_heatmap", False), ("zone_alpha", 0.5), ("zone_use_stats", True),
-                       ("zone_phase", 3), ("auto_tools", True), ("zone_water", True),
+                       ("zone_phase", 3), ("auto_tools", True), ("zone_water", True), ("zone_edge", 0.5),
+                       ("phone_on", False),
                        ("zone_final_heat", False)):
             self.cfg.setdefault(key, v)
         self._zheat = None  # (key, P, bbox, ภาพ RGBA, ชนิด)
@@ -1290,6 +1595,7 @@ class App:
         self.cleanup_old_exe()
         if self.cfg.get("auto_update", True): root.after(4000, self.check_update)
         root.after(7000, self.fetch_zone_stats)
+        if self.cfg.get("phone_on"): root.after(1200, lambda: self.set_phone(True))
 
     # ---------- calibration store: calib["1920x1080"] = {"Erangel": mpp, ...} ----------
     def _migrate_calib(self):
@@ -1707,6 +2013,8 @@ class App:
                     zs.append((float(c[0]), float(c[1]), float(c[2])) + ((int(c[3]),) if c[3] is not None else ()))
                     got.append(label)
             self.zones = zs
+        if got:  # ให้ iPhone ซูมไปสิ่งที่สำคัญที่สุดที่เพิ่งวาด
+            self.set_focus("jump" if self.target and len(self.plane) == 2 else ("zone" if self.zones else "map"))
         return got
 
     def flip_plane(self):
@@ -1790,9 +2098,10 @@ class App:
         gamma = zc["water_gamma"] = self.water_gamma()[0] if wf else 0.0
         key = (tuple(round(v, 2) for v in zc["cur"][:3]), tuple(round(r, 2) for r in zc["radii"]),
                json.dumps(zc["shift"], sort_keys=True) if zc["shift"] else None, tw, self.map_name, self.source,
-               id(self.img), gamma)
+               id(self.img), gamma, round(float(self.cfg.get("zone_edge", 0.5)), 2))
         if not self._zpred or self._zpred[0] != key:
-            self._zpred = (key,) + zone_predict(zc["cur"], zc["radii"], zc["shift"], zc["toward"], water_at=wf, gamma=gamma)
+            self._zpred = (key,) + zone_predict(zc["cur"], zc["radii"], zc["shift"], zc["toward"], water_at=wf, gamma=gamma,
+                                                edge=float(self.cfg.get("zone_edge", 0.5)))
         return self._zpred[1], self._zpred[2]
 
     def overlay_ready(self):
@@ -1947,12 +2256,12 @@ class App:
         elif self.mode == "plane":
             self.push(); self.plane.append((x, y)); self.plane_auto = False
             if len(self.plane) == 2:
-                self.mode = self.prev_mode
+                self.mode = self.prev_mode; self.set_focus("jump" if self.target else "map")
         elif self.mode == "zone" and self.phase_table():
             self.push()
             ph = self.zone_phase_sel(); r = dict(self.phase_table())[ph]
             self.zones = [z for z in self.zones if not (len(z) > 3 and z[3] == ph)] + [(x, y, r, ph)]
-            self.zones = self.zones[-2:]; self.mode = self.prev_mode
+            self.zones = self.zones[-2:]; self.mode = self.prev_mode; self.set_focus("zone")
         elif self.mode == "zone":
             self.zone_pts.append((x, y))
             if len(self.zone_pts) == 3:
@@ -1960,11 +2269,11 @@ class App:
                 if cc is None or cc[2] > 3 * max(self.W, self.H):
                     self.flash(T("3 จุดเกือบเป็นเส้นตรง — คลิกให้ห่างกันรอบขอบวง"))
                 else:
-                    self.push(); self.zones = (self.zones + [cc])[-2:]
+                    self.push(); self.zones = (self.zones + [cc])[-2:]; self.set_focus("zone")
         elif self.mpp:
             self.push()
             if self.mode == "two" and len(self.pts) >= 2: self.pts = []
-            self.pts.append((x, y))
+            self.pts.append((x, y)); self.set_focus("pts")
         self.update()
 
     def toggle_cal(self):
@@ -2024,7 +2333,7 @@ class App:
         if self.target and math.hypot((self.target[0] - x) * self.s, (self.target[1] - y) * self.s) < 12 * self.k:
             self.target = None
         else:
-            self.target = (x, y)
+            self.target = (x, y); self.set_focus("jump")
         self.update()
         return "break"
 
@@ -2153,21 +2462,27 @@ class App:
         out.sort(key=lambda d: -d[1])
         return out, float(np.median(np.hypot(dx, dy)))
 
+    RINGS = (0.3, 0.6, 0.85)  # กลาง / วงใน / วงนอก / ชิดขอบ (rho = ระยะจากกลาง ÷ (R − r), 1 = วงใหม่แตะขอบวงเดิม)
+
     def zone_cands(self, zc):
-        """ทุกตำแหน่งที่วงถัดไปไปได้: แบ่งพื้นที่จุดกลางที่เป็นไปได้ (รัศมี R−r) เป็น 17 ช่อง
-        (กลาง 1 + วงใน 8 ทิศ + วงนอก 8 ทิศ) -> [(โอกาส, x, y)] จากจุดสุ่มตามสถิติจริง + เลี่ยงน้ำ"""
+        """ทุกตำแหน่งที่วงถัดไปไปได้: กลาง 1 ช่อง + 3 วงแหวน × 8 ทิศ (วงแหวนนอกสุด = ชิดขอบวงเดิม)
+        -> [(ความหนาแน่น, โอกาส, x, y)] เรียงตามความหนาแน่น (โอกาส ÷ พื้นที่ช่อง = ตำแหน่งที่น่าจะเป็นจริงๆ)"""
         smp = zc.get("samples")
         if smp is None or np is None or zc["a"] <= 0: return []
         cx, cy = zc["cur"][0], zc["cur"][1]
         dx, dy = smp[0] - cx, smp[1] - cy
         rho = np.hypot(dx, dy) / zc["a"]
-        ring = np.digitize(rho, [math.sqrt(1 / 17), math.sqrt(9 / 17)])  # ทุกช่องพื้นที่เท่ากัน -> เทียบโอกาสกันได้ตรงๆ
+        ring = np.digitize(rho, self.RINGS)
         sec = np.round(((np.degrees(np.arctan2(dx, -dy)) + 360) % 360) / 45).astype(int) % 8
         cell = np.where(ring == 0, 0, 1 + (ring - 1) * 8 + sec)
+        edges = (0.0,) + self.RINGS + (1.0,)
         out = []
-        for i in range(17):
+        for i in range(25):
             m = cell == i
-            if m.any(): out.append((float(m.mean()), float(smp[0][m].mean()), float(smp[1][m].mean())))
+            if not m.any(): continue
+            rg = 0 if i == 0 else 1 + (i - 1) // 8
+            area = edges[1] ** 2 if rg == 0 else (edges[rg + 1] ** 2 - edges[rg] ** 2) / 8
+            out.append((float(m.mean()) / area, float(m.mean()), float(smp[0][m].mean()), float(smp[1][m].mean())))
         return sorted(out, key=lambda c: -c[0])
 
     def zone_picks(self, zc):
@@ -2175,10 +2490,10 @@ class App:
         if not zc.get("cands") or zc["a"] <= 0: return []
         cx, cy, a = zc["cur"][0], zc["cur"][1], zc["a"]
         picks = []
-        for pr, qx, qy in zc["cands"]:
-            if math.hypot(qx - cx, qy - cy) < 0.25 * a: continue  # ช่องกลาง
+        for dens, _, qx, qy in zc["cands"]:
+            if math.hypot(qx - cx, qy - cy) < 0.28 * a: continue  # ช่องกลาง
             if any(math.hypot(qx - px, qy - py) < 0.5 * a for _, px, py in picks): continue
-            picks.append((pr, qx, qy))
+            picks.append((dens, qx, qy))
             if len(picks) == 3: break
         if len(picks) == 3 and picks[2][0] < 0.45 * picks[0][0]: picks = picks[:2]  # วงที่ 3 โอกาสน้อยกว่ามาก
         return picks
@@ -2240,6 +2555,11 @@ class App:
         for kk, b in getattr(self, "ahead_btns", {}).items(): self.style_btn(b, kk == n)
         self.update()
 
+    def set_zone_edge(self, v, final=False):
+        self.cfg["zone_edge"] = round(v, 2)
+        if self.panel: self.lbl_z_edge.config(text=f"{round(v * 100)}%")
+        if final: self.save(); self.update()
+
     def set_zone_alpha(self, v, final=False):
         self.cfg["zone_alpha"] = round(v, 2)
         if self.panel: self.lbl_z_alpha.config(text=f"{round(v * 100)}%")
@@ -2295,6 +2615,127 @@ class App:
     def update(self):
         self.render()
         self.refresh_panel()
+        self.phone_schedule()
+
+    # ---------- จอที่สอง (iPhone) ----------
+    def set_focus(self, kind):
+        self.focus_kind = kind; self.focus_seq += 1
+
+    def phone_schedule(self):
+        """ส่งสถานะไป iPhone (รวบการเปลี่ยนแปลงที่ติดกันเป็นครั้งเดียว ภายใน ~16 ms)"""
+        if self.phone and self.phone.clients and self._phone_job is None:
+            self._phone_job = self.root.after(16, self.phone_push)
+
+    def phone_push(self):
+        self._phone_job = None
+        if not self.phone: return
+        v = f"{id(self.img)}-{self.W}" if self.img is not None else None
+        if v != self._phone_img_v:  # ภาพแมพ/ภาพจับเปลี่ยน -> เตรียม JPEG ใหม่เบื้องหลัง
+            self._phone_img_v = v
+            if v: self.phone.prepare_image(v, self._pyr or [self.img])
+        try:
+            self.phone.publish(json.dumps(self.phone_state(v), ensure_ascii=False, separators=(",", ":")))
+        except Exception:
+            log_error(*sys.exc_info())
+
+    def _focus_box(self, kind):
+        """กรอบที่ iPhone ควรซูมไป (พิกเซลของภาพที่แสดง) หรือ None ถ้าไม่มีของให้ซูม"""
+        m = self.mpp or 1.0
+        pad = lambda b, f, mn: (lambda w, h, cx, cy: (cx - max(w, mn) / 2 * (1 + f), cy - max(h, mn) / 2 * (1 + f),
+                                                      cx + max(w, mn) / 2 * (1 + f), cy + max(h, mn) / 2 * (1 + f)))(
+            b[2] - b[0], b[3] - b[1], (b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+        if kind == "jump" and self.target:
+            jc = self.jump_calc()
+            ps = [self.target] + ([jc["jump"]] if jc else [])
+            r = (self.jparams()["dive"] / m) if self.mpp else 50
+            xs = [q[0] for q in ps]; ys = [q[1] for q in ps]
+            return pad((min(xs) - r, min(ys) - r, max(xs) + r, max(ys) + r), 0.25, 600 / m)
+        if kind == "zone" and self.zones:
+            cx, cy, R = min(self.zones, key=lambda z: z[2])[:3]
+            return pad((cx - R, cy - R, cx + R, cy + R), 0.12, 0)
+        if kind == "pts" and self.pts:
+            ps = self.pts[-2:] if self.mode == "two" else self.pts
+            xs = [q[0] for q in ps]; ys = [q[1] for q in ps]
+            return pad((min(xs), min(ys), max(xs), max(ys)), 0.3, 400 / m)
+        return None
+
+    def phone_state(self, v):
+        """ข้อมูลที่ iPhone ใช้วาด (พิกัด = พิกเซลของภาพที่แสดงบนคอม)"""
+        kind = self.focus_kind
+        box = self._focus_box(kind)
+        if box is None:  # ของที่โฟกัสหายไป (เช่นย้อน) -> เลือกสิ่งที่ยังมีอยู่
+            for kd in ("jump", "zone", "pts"):
+                box = self._focus_box(kd)
+                if box: kind = kd; break
+        if box is None: kind, box = "map", (0, 0, self.W, self.H)
+        zbox = self._focus_box("zone")
+        info = [self.map_name]
+        jc = self.jump_calc() if self.target else None
+        if kind == "jump" and jc:
+            info = [T("กระโดดตรงนี้ · ไป {0}").format(fmt(jc["glide"])),
+                    (T("ดิ่ง {0:g} กม./ชม. (ก้มกล้องลง + W)").format(jc["speed"]) if jc["back"] > 0
+                     else T("ร่อน {0:g} กม./ชม. (เงยกล้อง + W)").format(jc["gspeed"])) + " · " +
+                    T("ดิ่งตรงลงเมื่อเหลือ {0}").format(fmt(jc["dive"]))]
+        elif kind == "pts" and len(self.pts) > 1:
+            ps = self.pts
+            info = [fmt(sum(self.dist(ps[i - 1], ps[i]) for i in range(1, len(ps)))),
+                    T("ช่วงล่าสุด  {0}   ·   {1}° {2}").format(fmt(self.dist(ps[-2], ps[-1])), round(self.bearing(ps[-2], ps[-1])),
+                                                          DIRS[round(self.bearing(ps[-2], ps[-1]) / 45) % 8])]
+        zc = self.zone_calc()
+        picks, zinfo = [], []
+        if zc:
+            zinfo = [T("วงถัดไป ~{0}").format(fmt(zc["rn"] * self.mpp)) if zc["radii"] and self.mpp
+                     else T("วงสุดท้าย — หดเป็นจุด")]
+            if zc.get("move") and self.mpp:
+                zinfo.append(T("ขยับจากกลางวงเดิมราว {0} (ไกลสุด {1})").format(fmt(zc["move"] * self.mpp), fmt(zc["a"] * self.mpp)))
+            if kind == "zone": info = zinfo
+            pk = self.zone_picks(zc)
+            picks = [[q[1], q[2], zc["rn"], q[0] / pk[0][0]] for q in pk]
+        seg = [fmt(self.dist(self.pts[i - 1], self.pts[i])) for i in range(1, len(self.pts))] if self.mpp else []
+        return {"v": v, "W": self.W, "H": self.H, "mpp": self.mpp, "src": self.source,
+                "pts": self.pts, "seg": seg, "plane": self.plane, "target": self.target,
+                "jump": ({"x": jc["jump"][0], "y": jc["jump"][1], "fx": jc["foot"][0], "fy": jc["foot"][1],
+                          "dive": jc["dive"] / self.mpp, "D": jc["D"] / self.mpp, "back": jc["back"] > 0} if jc else None),
+                "zones": [list(z[:3]) for z in self.zones], "picks": picks,
+                "marks": [[mk[0], mk[1], MARK_RGB.get(mk[2], ACCENT)] for mk in self.marks],
+                "focus": {"kind": kind, "box": box, "seq": self.focus_seq}, "zonebox": zbox, "info": info, "zinfo": zinfo,
+                "lbl": {"jump": T("กระโดด"), "target": T("จุดโดด"), "hint": T("แตะจอ = ซูมวงโซน")}}
+
+    def phone_text(self):
+        if not self.phone: return ""
+        return f"{self.phone.url()}\n" + T("iPhone ที่ต่ออยู่: {0}").format(len(self.phone.clients))
+
+    def set_phone(self, on):
+        self.cfg["phone_on"] = bool(on); self.save()
+        if on and not self.phone:
+            try:
+                tok = self.cfg.setdefault("phone_token", secrets.token_urlsafe(9)); self.save()
+                self.phone = PhoneServer(tok, on_change=lambda: self.root.after(0, self.phone_connected))
+                self.phone.start()
+            except Exception as ex:
+                self.phone = None; self.cfg["phone_on"] = False
+                self.flash(T("เปิดไม่ได้: {0}").format(ex))
+        elif not on and self.phone:
+            self.phone.stop(); self.phone = None; self._phone_img_v = None
+        self.refresh_phone_ui()
+
+    def phone_connected(self):
+        self._phone_img_v = None; self.phone_push(); self.refresh_phone_ui()
+
+    def refresh_phone_ui(self):
+        if not self.panel: return
+        if self.phone:
+            self.lbl_phone.config(text=self.phone_text())
+            try:
+                import qrcode
+                q = qrcode.QRCode(border=2, box_size=4); q.add_data(self.phone.url()); q.make(fit=True)
+                im = q.make_image(fill_color="black", back_color="white").get_image().convert("RGB")
+                im = im.resize((int(150 * self.k), int(150 * self.k)), Image.NEAREST)
+                self._qr_img = ImageTk.PhotoImage(im); self.lbl_qr.config(image=self._qr_img); self.lbl_qr.pack(anchor="w", pady=(int(6 * self.k), 0))
+            except Exception:
+                self.lbl_qr.pack_forget()
+        else:
+            self.lbl_phone.config(text=T("ครั้งแรก Windows อาจถามเรื่อง Firewall — กดอนุญาต (Private networks)")); self.lbl_qr.pack_forget()
 
     def flash(self, msg, warn=True):
         self._flash = (msg, time.time() + 5, warn)
@@ -2671,11 +3112,29 @@ class App:
         r = rrect(c, x, y, x1, y1, 12 * k, fill=HUD, outline=LINE, tags=tg); c.tag_lower(r, items[0])
         self._hits.append((x, y, x1, y1, "card"))
 
+        # 1b) เครื่องมือวัด (ซ้าย) — ปุ่มใหญ่ มีไอคอน + ปุ่มลัด กดง่าย
+        tools = [("path", T("หลายจุด"), "mode_path"), ("two", T("2 จุด"), "mode_two"),
+                 ("plane", T("เส้นบิน"), "mode_plane"), ("zone", T("โซน"), "mode_zone")]
+        bw_, bh_, gp, pd = 70 * k, 60 * k, 6 * k, 6 * k
+        tot = len(tools) * bh_ + (len(tools) - 1) * gp + 2 * pd
+        px0, py0 = P, max(y1 + 12 * k, ch / 2 - tot / 2)
+        rrect(c, px0, py0, px0 + bw_ + 2 * pd, py0 + tot, 12 * k, fill=HUD, outline=LINE, tags=tg)
+        self._hits.append((px0, py0, px0 + bw_ + 2 * pd, py0 + tot, "card"))
+        for i, (md, label, act) in enumerate(tools):
+            bx, by = px0 + pd, py0 + pd + i * (bh_ + gp)
+            on, hv = self.mode == md, self._hover == "m:" + md
+            if on or hv:
+                rrect(c, bx, by, bx + bw_, by + bh_, 9 * k, fill=ACCENT if on else HOVER, outline="", tags=tg)
+            fg = ON_ACCENT if on else TEXT
+            self._tool_icon(md, bx + bw_ / 2, by + 22 * k, fg)
+            TX(bx + bw_ / 2, by + bh_ - 12 * k, text=label, fill=fg, font=F(9, True))
+            kt = self.kname(act)
+            if kt: TX(bx + bw_ - 5 * k, by + 4 * k, text=kt, anchor="ne", fill=ON_ACCENT if on else MUTED, font=F(8, True))
+            self._hits.append((bx, by, bx + bw_, by + bh_, "m:" + md))
+
         # 2) แถบเครื่องมือ (มุมขวาบน)
         hk = self.cfg["hotkeys"]
-        btns = [("m:path", T("หลายจุด"), "text"), ("m:two", T("2 จุด"), "text"), ("m:plane", T("เส้นบิน"), "text"),
-                ("m:zone", T("โซน"), "text"), None,
-                ("camera", glyph("camera"), "icon"), ("fit", glyph("fit"), "icon"), ("undo", glyph("undo"), "icon"),
+        btns = [("camera", glyph("camera"), "icon"), ("fit", glyph("fit"), "icon"), ("undo", glyph("undo"), "icon"),
                 ("clear", glyph("clear"), "icon"), ("settings", glyph("settings"), "icon")]
         if self.source == "capture":  # หลังกดจับแมพ: ปุ่มกลับไปหน้าปกติ / วางบนแมพเต็ม
             btns = [("fullmap", T("วางบนแมพเต็ม") if self.overlay_ready() else T("← แมพเต็ม"), "text"), None] + btns
@@ -2810,6 +3269,24 @@ class App:
             self._hits.append((cw - 20 * k, ch - 20 * k, cw, ch, "resize"))
 
     # ---------- settings panel ----------
+    def _tool_icon(self, kind, x, y, col):
+        """ไอคอนเครื่องมือวาดด้วยเส้นบน canvas (ไม่ต้องพึ่งฟอนต์ไอคอน)"""
+        c, k, tg = self.cv, self.k, "hud"
+        if kind == "path":
+            pts = [(x - 15 * k, y + 7 * k), (x - 5 * k, y - 6 * k), (x + 5 * k, y + 4 * k), (x + 15 * k, y - 7 * k)]
+            c.create_line(*[v for p_ in pts for v in p_], fill=col, width=2.2 * k, tags=tg)
+            for px_, py_ in pts: c.create_oval(px_ - 2.8 * k, py_ - 2.8 * k, px_ + 2.8 * k, py_ + 2.8 * k, fill=col, outline="", tags=tg)
+        elif kind == "two":
+            c.create_line(x - 14 * k, y + 7 * k, x + 14 * k, y - 7 * k, fill=col, width=2.2 * k, tags=tg)
+            for px_, py_ in ((x - 14 * k, y + 7 * k), (x + 14 * k, y - 7 * k)):
+                c.create_oval(px_ - 4 * k, py_ - 4 * k, px_ + 4 * k, py_ + 4 * k, fill=col, outline="", tags=tg)
+        elif kind == "plane":
+            c.create_line(x - 16 * k, y + 9 * k, x + 15 * k, y - 8 * k, fill=col, width=2.4 * k, dash=(5, 3), arrow="last",
+                          arrowshape=(8 * k, 10 * k, 4 * k), tags=tg)
+        else:
+            c.create_oval(x - 12 * k, y - 12 * k, x + 12 * k, y + 12 * k, outline=col, width=2.2 * k, tags=tg)
+            c.create_oval(x - 3 * k, y - 8 * k, x + 7 * k, y + 2 * k, outline=col, width=1.6 * k, dash=(3, 2), tags=tg)
+
     def mkbtn(self, parent, text, cmd, primary=False, icon=False, bg=None):
         k = self.k
         l = tk.Label(parent, text=text, font=(ICON, 11) if icon and ICON else F(10, True),
@@ -2950,6 +3427,15 @@ class App:
         self.lbl_z_alpha.pack(side="right")
         self.slider_z = Slider(rh, lambda: self.cfg["zone_alpha"], self.set_zone_alpha, k, CARD, int(160 * k))
         self.slider_z.pack(side="right", padx=(int(8 * k), int(6 * k)))
+        re_ = tk.Frame(boxz, bg=CARD); re_.pack(fill="x", padx=int(12 * k), pady=(int(4 * k), 0))
+        tk.Label(re_, text=T("ชิดขอบวงเดิม"), bg=CARD, fg=TEXT, font=F(10, True)).pack(side="left")
+        self.lbl_z_edge = tk.Label(re_, text="", bg=CARD, fg=TEXT, font=F(10, True), width=4, anchor="e")
+        self.lbl_z_edge.pack(side="right")
+        self.slider_edge = Slider(re_, lambda: self.cfg["zone_edge"], self.set_zone_edge, k, CARD, int(150 * k))
+        self.slider_edge.pack(side="right", padx=(int(8 * k), int(6 * k)))
+        tk.Label(boxz, text=T("เพิ่มโอกาสที่วงถัดไปอยู่ใกล้/ชิดขอบวงเดิม (0% = ตามสถิติจริง ซึ่งวงมักค่อนมาทางกลาง)"),
+                 bg=CARD, fg=MUTED, font=F(9), justify="left", anchor="w", wraplength=int(310 * k)).pack(
+            anchor="w", padx=int(12 * k), pady=(0, int(4 * k)))
         self._swrow(boxz, T("วงเลี่ยงน้ำ"),
                     T("ตำแหน่งที่วงจะทับน้ำเยอะมีโอกาสน้อยลง (ดูน้ำจากสีภาพแมพ) ความแรงปรับตามสถิติจริงเมื่อมีข้อมูลพอ"),
                     lambda: self.cfg["zone_water"], lambda v: (self.cfg.__setitem__("zone_water", bool(v)), self.save(), self.update()))
@@ -3087,6 +3573,16 @@ class App:
         swrow(T("ซ่อนแถบหัวหน้าต่าง"), T("แสดงแต่แมพ · ย้ายหน้าต่างด้วยไอคอนลูกศร 4 ทางมุมขวาบน (ดับเบิลคลิก = เต็มจอ) · ปรับขนาดที่มุมขวาล่าง"),
               lambda: self.cfg["frameless"], self.set_frameless)
         self.lbl_admin = swrow(T("เปิดแบบ admin อัตโนมัติ"), "", lambda: self.cfg["run_as_admin"], self.set_admin)
+        self.section(f, T("จอที่สอง (iPhone)"))
+        boxp = tk.Frame(f, bg=CARD); boxp.pack(fill="x")
+        self._swrow(boxp, T("เปิดให้ iPhone ดูแมพ"),
+                    T("iPhone ต่อ Wi-Fi เดียวกับคอม แล้วสแกน QR · ซูมตามที่ทำอยู่ (จุดโดด / วงโซน / 2 จุด) · แตะจอ = ซูมวงโซน"),
+                    lambda: self.cfg["phone_on"], self.set_phone)
+        pp = tk.Frame(boxp, bg=CARD); pp.pack(fill="x", padx=int(12 * k), pady=(0, int(10 * k)))
+        self.lbl_phone = tk.Label(pp, text="", bg=CARD, fg=TEXT, font=F(9, True), justify="left", anchor="w", wraplength=int(310 * k))
+        self.lbl_phone.pack(anchor="w")
+        self.lbl_qr = tk.Label(pp, bg=CARD, bd=0)
+        self.root.after(0, self.refresh_phone_ui)
         self.section(f, T("อัปเดต"))
         box2 = tk.Frame(f, bg=CARD); box2.pack(fill="x")
         ru = tk.Frame(box2, bg=CARD); ru.pack(fill="x", padx=int(12 * k), pady=(int(9 * k), int(4 * k)))
@@ -3136,6 +3632,8 @@ class App:
         self.slider.draw(); self.lbl_alpha.config(text=f"{round(self.cfg['grid_alpha'] * 100)}%")
         self.slider_ov.draw(); self.lbl_ov_alpha.config(text=f"{round(self.cfg['overlay_alpha'] * 100)}%")
         self.slider_z.draw(); self.lbl_z_alpha.config(text=f"{round(self.cfg['zone_alpha'] * 100)}%")
+        self.slider_edge.draw(); self.lbl_z_edge.config(text=f"{round(self.cfg['zone_edge'] * 100)}%")
+        if self.phone: self.lbl_phone.config(text=self.phone_text())
         self.lbl_zstats.config(text=self.zstats_text())
         for (g, a), chip in self.chips.items():
             spec = self.cfg[g].get(a, "")
@@ -3601,6 +4099,9 @@ class App:
             pass
 
     def quit(self):
+        if self.phone:
+            try: self.phone.stop()
+            except Exception: pass
         if self._max_geom: self.cfg["geom"] = self._max_geom
         elif self.root.state() == "normal": self.cfg["geom"] = self.root.geometry()
         if IS_WIN and self.hk_tid:

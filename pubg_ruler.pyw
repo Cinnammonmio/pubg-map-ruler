@@ -31,7 +31,7 @@ if IS_WIN:
         try: ctypes.windll.user32.SetProcessDPIAware()
         except Exception: pass
 
-VERSION = "5.0.0"
+VERSION = "5.0.1"
 # อัปเดตอัตโนมัติ: ดึงจาก GitHub Releases ของ repo นี้ (ไฟล์ .exe + .sha256 สำหรับตรวจความถูกต้อง)
 UPDATE_REPO = "Cinnammonmio/pubg-map-ruler"
 UPDATE_ASSET = "PUBG_Map_Ruler.exe"
@@ -1349,11 +1349,25 @@ def local_ip():
         s_.close()
 
 
+class _ExclusiveHTTPServer(ThreadingHTTPServer):
+    """ไม่ยอมใช้พอร์ตร่วมกับโปรแกรมอื่น (Windows ยอมให้ SO_REUSEADDR แย่งพอร์ตที่มีคนใช้อยู่ได้
+    -> iPhone อาจไปต่อโปรแกรมอื่นแทน) ถ้าพอร์ตไม่ว่างจะ error แล้วไปลองพอร์ตถัดไป"""
+    allow_reuse_address = False
+    daemon_threads = True
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        import socketserver
+        socketserver.TCPServer.server_bind(self)  # ข้ามการหาชื่อเครื่อง (getfqdn) ที่อาจช้า
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class PhoneServer:
     """เว็บเซิร์ฟเวอร์เล็กๆ ในวงแลน ให้ iPhone เปิดดู: หน้าเว็บ + ภาพแมพ (JPEG) + สถานะแบบ push (Server-Sent Events)
     ต้องมีรหัส (token) ใน URL ทุกครั้ง"""
 
-    def __init__(self, token, on_change=None, port=8765, host="0.0.0.0"):
+    def __init__(self, token, on_change=None, port=48765, host="0.0.0.0"):
         self.token, self.port0, self.on_change, self.host = token, port, on_change, host
         self.clients = []; self.lock = threading.Lock()
         self.state = "{}"; self.img_v = None; self.img = b""; self.img_ready = threading.Condition()
@@ -1422,9 +1436,9 @@ class PhoneServer:
                 else:
                     self.send_response(404); self.send_header("Content-Length", "0"); self.end_headers()
         last = None
-        for port in range(self.port0, self.port0 + 10):
+        for port in range(self.port0, self.port0 + 20):
             try:
-                self.httpd = ThreadingHTTPServer((self.host, port), H); self.port = port; break
+                self.httpd = _ExclusiveHTTPServer((self.host, port), H); self.port = port; break
             except OSError as ex:
                 last = ex
         if not self.httpd: raise last or OSError("no port")

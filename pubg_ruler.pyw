@@ -30,7 +30,7 @@ if IS_WIN:
         try: ctypes.windll.user32.SetProcessDPIAware()
         except Exception: pass
 
-VERSION = "4.7.0"
+VERSION = "4.8.0"
 # อัปเดตอัตโนมัติ: ดึงจาก GitHub Releases ของ repo นี้ (ไฟล์ .exe + .sha256 สำหรับตรวจความถูกต้อง)
 UPDATE_REPO = "Cinnammonmio/pubg-map-ruler"
 UPDATE_ASSET = "PUBG_Map_Ruler.exe"
@@ -310,6 +310,11 @@ EN = {
     "ตำแหน่งที่วงจะทับน้ำเยอะมีโอกาสน้อยลง (ดูน้ำจากสีภาพแมพ) ความแรงปรับตามสถิติจริงเมื่อมีข้อมูลพอ": "Positions where the circle would cover a lot of water get less weight (water is read from the map colors); the strength follows real stats once there is enough data",
     "คิดเรื่องวงเลี่ยงน้ำแล้ว (ความแรง {0:g} จากสถิติ)": "Water avoidance applied (strength {0:g} from stats)",
     "คิดเรื่องวงเลี่ยงน้ำแล้ว (ความแรง {0:g} ค่าตั้งต้น)": "Water avoidance applied (default strength {0:g})",
+    "วงถัดไป{0} ~{1} ไปทางไหน:": "Where the next circle{0} (~{1}) goes:",
+    " (เฟส {0})": " (phase {0})",
+    "ขยับจากกลางวงเดิมราว {0} (ไกลสุด {1})": "Usually moves ~{0} from the current center (max {1})",
+    "ทุกทิศโอกาสพอๆ กัน — ทิศที่สูงกว่าเล็กน้อยยังไม่ชัด": "All directions are about equally likely — small differences aren't meaningful yet",
+    "ลูกศร = โอกาสแต่ละทิศ · วงประ = ตำแหน่งตัวอย่าง 3 ทิศที่น่าจะเป็นที่สุด": "Arrows = chance per direction · dashed = example spots for the 3 most likely directions",
 }
 
 
@@ -2062,7 +2067,7 @@ class App:
         cur = min(self.zones, key=lambda z: z[2]); R = cur[2]
         prev = max(self.zones, key=lambda z: z[2]) if len(self.zones) == 2 else None
         measured = prev is not None and prev[2] > R * 1.05
-        ahead = min(3, max(1, int(self.cfg.get("zone_ahead", 1))))
+        ahead = 1  # ทายเฉพาะวงถัดไป (ทิศที่ไปได้) — ไกลกว่านั้นตำแหน่งกระจายจนบอกทิศไม่ได้
         ms = self.zone_stats_map(); radii, src, last = [], "default", False
         table = self.phase_table()  # รัศมีแต่ละเฟส (สถิติ หรือค่าจริงของแมพ 8x8) — เฟสสุดท้ายที่หดเป็นจุดไม่นับ
         phase = cur[3] if len(cur) > 3 else None
@@ -2090,7 +2095,24 @@ class App:
               "shift": shift, "toward": self.map_center_px(), "matches": ms.get("matches") if ms else 0,
               "analytic": shift is None and len(radii) == 1}
         zc["pred"], zc["samples"] = self.zone_pred(zc)
+        zc["dirs"], zc["move"] = self.zone_dirs(zc)
         return zc
+
+    def zone_dirs(self, zc):
+        """แบ่งตำแหน่งจุดกลางวงถัดไปที่สุ่มได้ (ตามสถิติ + เลี่ยงน้ำ) เป็น 8 ทิศ
+        -> [(ทิศ, โอกาส, x, y)] เรียงจากมากไปน้อย (x, y = ตำแหน่งเฉลี่ยในทิศนั้น ไม่ใช่กลางวง), ระยะขยับปกติ"""
+        smp = zc.get("samples")
+        if smp is None or np is None: return [], 0.0
+        cx, cy = zc["cur"][0], zc["cur"][1]
+        dx, dy = smp[0] - cx, smp[1] - cy
+        b = (np.degrees(np.arctan2(dx, -dy)) + 360) % 360  # 0 = เหนือ (ขึ้นบน), ตามเข็ม
+        sec = np.round(b / 45).astype(int) % 8
+        out = []
+        for i in range(8):
+            m = sec == i
+            if m.any(): out.append((DIRS[i], float(m.mean()), float(smp[0][m].mean()), float(smp[1][m].mean())))
+        out.sort(key=lambda d: -d[1])
+        return out, float(np.median(np.hypot(dx, dy)))
 
     def ensure_zheat(self, zc):
         """คำนวณ heatmap ใหม่เมื่อวง/ค่าตั้งเปลี่ยน (เก็บไว้ใช้ตอนวาดทุกเฟรม)"""
@@ -2371,20 +2393,25 @@ class App:
                 oval(d, outline=col, width=1.5 * k, dash=(5, 4))
                 self._pill(gx + d * s * math.cos(ang), gy - d * s * math.sin(ang), f"{q * 100:.0f}%", "#0d2414", col,
                            F(8, True), tg, padx=5, pady=1)
-            if not heat:  # วงที่คาดว่าจะเป็น (ค่ากลางของตำแหน่งที่เป็นไปได้)
-                for j, (qx, qy, qr) in reversed(list(enumerate(zc["pred"]))):
-                    X1, Y1, rr = X(qx), Y(qy), qr * s
-                    c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline="#0d1014", width=(4 if j == 0 else 3) * k, tags=tg)
-                    c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline="#c8f7d5" if j == 0 else "#8fd3a4",
-                                  width=(2.2 if j == 0 else 1.5) * k, dash=(10, 6) if j == 0 else (4, 5), tags=tg)
-                    if rr > 18 * k:
-                        lab = T("เฟส {0} (คาด)").format(zc["phase"] + j + 1) if zc["phase"] else T("วงถัดไป (คาด)")
-                        self._pill(X1, Y1 - rr, lab, "#0d2414", "#c8f7d5" if j == 0 else "#8fd3a4", F(8, True), tg, padx=6, pady=1)
-                if zc["pred"]:
-                    qx, qy, _ = zc["pred"][0]
-                    if math.hypot(X(qx) - gx, Y(qy) - gy) > 10 * k:
-                        c.create_line(gx, gy, X(qx), Y(qy), fill="#c8f7d5", width=1.5 * k, dash=(3, 3), arrow="last",
-                                      arrowshape=(9 * k, 11 * k, 4 * k), tags=tg)
+            if not heat and zc.get("dirs"):  # ทิศที่วงถัดไปไปได้ (ไม่ใช่วงเฉลี่ยตรงกลาง)
+                cols = ("#c8f7d5", "#8fd3a4", "#6fae84")
+                for j, (dn, pr, qx, qy) in reversed(list(enumerate(zc["dirs"][:3]))):  # วงตัวอย่าง 3 ทิศ
+                    X1, Y1, rr = X(qx), Y(qy), rn * s
+                    c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline="#0d1014", width=(3.5 if j == 0 else 3) * k, tags=tg)
+                    c.create_oval(X1 - rr, Y1 - rr, X1 + rr, Y1 + rr, outline=cols[j], width=(2 if j == 0 else 1.5) * k,
+                                  dash=(10, 6) if j == 0 else (5, 5), tags=tg)
+                pmax = zc["dirs"][0][1]
+                for j, (dn, pr, qx, qy) in enumerate(zc["dirs"]):  # ลูกศร 8 ทิศ ยาวตามโอกาส
+                    ang = math.radians(DIRS.index(dn) * 45)
+                    L_ = max(0.18, pr / pmax) * a * 0.95 * s
+                    ex, ey = gx + L_ * math.sin(ang), gy - L_ * math.cos(ang)
+                    col = cols[j] if j < 3 else "#5f7f6a"
+                    c.create_line(gx, gy, ex, ey, fill="#0d1014", width=5 * k, tags=tg)
+                    c.create_line(gx, gy, ex, ey, fill=col, width=(3 if j < 3 else 2) * k, arrow="last",
+                                  arrowshape=(10 * k, 12 * k, 4.5 * k), tags=tg)
+                    if j < 3:
+                        self._pill(ex + 14 * k * math.sin(ang), ey - 14 * k * math.cos(ang), f"{dn} {pr * 100:.0f}%",
+                                   "#0d2414", col, F(9, True), tg, padx=6, pady=1)
             c.create_line(gx - 6 * k, gy, gx + 6 * k, gy, fill="#ffd166", width=1.5 * k, tags=tg)
             c.create_line(gx, gy - 6 * k, gx, gy + 6 * k, fill="#ffd166", width=1.5 * k, tags=tg)
             oval(R, outline="#0d1014", width=5 * k); oval(R, outline="white", width=2.5 * k)
@@ -2533,16 +2560,13 @@ class App:
             lines = [(T("วงขาว เฟส {0} · รัศมี {1}").format(zc["phase"], L(R)) if zc["phase"] else T("วงขาว รัศมี {0}").format(L(R)), TEXT)]
             if zc["src"] == "final":
                 lines.append((T("วงสุดท้ายแล้ว — จะหดเป็นจุดในวงนี้ (ตามสถิติ)"), "#c8f7d5"))
-            for j, (qx, qy, qr) in enumerate(zc["pred"] if zc["src"] != "final" else []):
-                off = math.hypot(qx - cx, qy - cy)
-                b = self.bearing((cx, cy), (qx, qy)); dname = DIRS[round(b / 45) % 8]
-                if zc["phase"]:
-                    t = (T("เฟส {0}: ~{1} · ขยับไป {2} {3}").format(zc["phase"] + j + 1, L(qr), dname, L(off)) if off * (mp or 1) >= 15
-                         else T("เฟส {0}: ~{1} · กลางวงเดิม").format(zc["phase"] + j + 1, L(qr)))
-                else:
-                    t = (T("วงถัดไป: ~{0} · ขยับไป {1} {2}").format(L(qr), dname, L(off)) if off * (mp or 1) >= 15
-                         else T("วงถัดไป: ~{0} · กลางวงเดิม").format(L(qr)))
-                lines.append((t, "#c8f7d5"))
+            if zc["src"] != "final" and zc.get("dirs"):
+                ph_txt = T(" (เฟส {0})").format(zc["phase"] + 1) if zc["phase"] else ""
+                lines.append((T("วงถัดไป{0} ~{1} ไปทางไหน:").format(ph_txt, L(zc["rn"])), "#c8f7d5"))
+                lines.append(("   ".join(f"{dn} {pr * 100:.0f}%" for dn, pr, _, _ in zc["dirs"][:3]), "#c8f7d5"))
+                lines.append((T("ขยับจากกลางวงเดิมราว {0} (ไกลสุด {1})").format(L(zc["move"]), L(zc["a"])), TEXT))
+                if zc["dirs"][0][1] < 1.3 / 8:  # ทิศที่มากสุดยังไม่ต่างจากสุ่มเท่าๆ กันชัดเจน
+                    lines.append((T("ทุกทิศโอกาสพอๆ กัน — ทิศที่สูงกว่าเล็กน้อยยังไม่ชัด"), MUTED))
             if zc["src"] == "stats" and zc["shift"]:
                 lines.append((T("ขนาดวงและทิศที่วงชอบขยับ จากสถิติ {0} แมตช์").format(zc["matches"]), MUTED))
             elif zc["src"] in ("stats", "table"):
@@ -2556,7 +2580,7 @@ class App:
             elif zc["src"] == "default":
                 lines.append((T("วงถัดไป ~{0} (ย่อ ×{1:.2f} ค่าตั้งต้น)").format(L(zc["rn"]), zc["ratio"]), MUTED))
             if heat: lines.append((T("สีเขียว = โอกาสอยู่ในวง · ชี้เมาส์ดู %"), MUTED))
-            elif zc["radii"]: lines.append((T("วงประ = วงที่คาดว่าจะเป็น (ค่ากลางของตำแหน่งที่เป็นไปได้)"), MUTED))
+            elif zc["radii"]: lines.append((T("ลูกศร = โอกาสแต่ละทิศ · วงประ = ตำแหน่งตัวอย่าง 3 ทิศที่น่าจะเป็นที่สุด"), MUTED))
             who = (T("จุดล่าสุด"), self.pts[-1]) if self.pts else ((T("จุดโดด"), self.target) if self.target else None)
             if who:
                 d = math.hypot(who[1][0] - cx, who[1][1] - cy)
@@ -2854,13 +2878,6 @@ class App:
                               "สมมติว่าศูนย์กลางวงถัดไปสุ่มได้ทุกที่ที่วงยังอยู่ในวงขาวทั้งวง (ยังไม่คิดเรื่องน้ำ)"),
                  bg=CARD, fg=MUTED, font=F(9), justify="left", anchor="w", wraplength=int(310 * k)).pack(
             anchor="w", padx=int(12 * k), pady=(0, int(6 * k)))
-        ra = tk.Frame(boxz, bg=CARD); ra.pack(fill="x", padx=int(12 * k), pady=(0, int(6 * k)))
-        tk.Label(ra, text=T("แสดงล่วงหน้า"), bg=CARD, fg=TEXT, font=F(10, True)).pack(side="left")
-        self.ahead_btns = {}
-        for nn in (3, 2, 1):
-            b = self.mkbtn(ra, T("{0} เฟส").format(nn), lambda nn=nn: self.set_zone_ahead(nn),
-                           primary=self.cfg["zone_ahead"] == nn, bg=HOVER)
-            b.pack(side="right", padx=(int(4 * k), 0)); self.ahead_btns[nn] = b
         self._swrow(boxz, T("แผนที่โอกาส (heatmap)"), T("แสดงโอกาสเป็นสีบนแมพแทนการวาดวงที่คาด ชี้เมาส์ดูเปอร์เซ็นต์"),
                     lambda: self.cfg["zone_heatmap"], lambda v: (self.cfg.__setitem__("zone_heatmap", bool(v)), self.save(), self.update()))
         rh = tk.Frame(boxz, bg=CARD); rh.pack(fill="x", padx=int(12 * k), pady=(0, int(6 * k)))

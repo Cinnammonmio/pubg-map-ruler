@@ -24,6 +24,9 @@ MAPNAME = {"Baltic_Main": ("Erangel", 816000), "Erangel_Main": ("Erangel", 81600
            "Chimera_Main": ("Paramo", 306000), "Summerland_Main": ("Karakin", 204000)}
 OK_MATCH_TYPES = {"official", "competitive"}  # ตัด custom / event / arcade / training ออก
 RADIAL_BINS, ANGLE_BINS, HEAT = 10, 12, 128
+# mask น้ำ 512×512 (255 = น้ำ) สร้างจากสีภาพแมพทางการด้วย make_water_mask() ในโปรแกรม — ใช้วัดว่าวงเลี่ยงน้ำแรงแค่ไหน
+WATER_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "water")
+GAMMAS = [0, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12]
 
 
 def log(*a):
@@ -162,6 +165,52 @@ def extract_zones(events, map_hint=None):
     return {"map": name, "extent": extent, "whites": good}
 
 
+# ---------- วงเลี่ยงน้ำ (ต้องมี numpy + Pillow; ไม่มีก็ข้าม) ----------
+def load_water(name):
+    try:
+        import numpy as np
+        from PIL import Image
+    except ImportError:
+        return None, None
+    p = os.path.join(WATER_DIR, name + ".png")
+    if not os.path.exists(p): return np, None
+    return np, np.asarray(Image.open(p).convert("L")) > 127
+
+
+def land_frac(np, wm, xs, ys, r):
+    """สัดส่วนพื้นดินในวง (พิกัด/รัศมีเป็นสัดส่วนของแมพ 0..1) — นอกแมพนับเป็นน้ำ"""
+    i = np.arange(32) + 0.5; ang = i * math.pi * (3 - math.sqrt(5))
+    dx, dy = np.sqrt(i / 32) * np.cos(ang), np.sqrt(i / 32) * np.sin(ang)
+    n = wm.shape[0]
+    wx = np.asarray(xs, float)[..., None] + np.asarray(r, float)[..., None] * dx
+    wy = np.asarray(ys, float)[..., None] + np.asarray(r, float)[..., None] * dy
+    ix, iy = np.floor(wx * n).astype(int), np.floor(wy * n).astype(int)
+    ok = (ix >= 0) & (ix < n) & (iy >= 0) & (iy < n)
+    water = np.ones(ix.shape)
+    water[ok] = wm[iy[ok], ix[ok]]
+    return 1.0 - water.mean(axis=-1)
+
+
+def fit_water(np, wm, trans):
+    """วงใหม่เลือกตำแหน่งตาม (สัดส่วนพื้นดิน)^gamma? หา gamma ที่อธิบายวงจริงได้ดีที่สุด (maximum likelihood)
+    trans = [(x0, y0, R, x1, y1, r)] เป็นสัดส่วนของแมพ; เทียบวงจริงกับตำแหน่งสุ่ม 200 จุดที่เป็นไปได้"""
+    rng = np.random.default_rng(1)
+    la, lc = [], []
+    for x0, y0, R, x1, y1, r in trans:
+        a = R - r
+        if a <= 0: continue
+        rho, th = np.sqrt(rng.random(200)), rng.random(200) * 2 * math.pi
+        la.append(float(land_frac(np, wm, x1, y1, r)))
+        lc.append(land_frac(np, wm, x0 + a * rho * np.cos(th), y0 + a * rho * np.sin(th), np.full(200, r)))
+    if len(la) < 10: return None
+    la, lc = np.array(la), np.stack(lc); eps = 1e-3
+    ll = [float(np.sum(g * np.log(la + eps) - np.log(np.mean((lc + eps) ** g, axis=1)))) for g in GAMMAS]
+    best = int(np.argmax(ll))
+    if ll[best] - ll[0] < 3: best = 0  # หลักฐานไม่พอ (ต่างจากสุ่มไม่ชัด) -> ไม่ถ่วงน้ำ
+    return {"gamma": GAMMAS[best], "n": len(la), "land_actual": round(float(la.mean()), 3),
+            "land_random": round(float(lc.mean()), 3), "loglik": {str(g): round(v, 1) for g, v in zip(GAMMAS, ll)}}
+
+
 # ---------- สถิติ ----------
 def pct(vals, q):
     v = sorted(vals)
@@ -200,6 +249,12 @@ def build_stats(records):
                 for i in range(max(0, int(fx - fr)), min(HEAT, int(fx + fr) + 1)):
                     if (i + 0.5 - fx) ** 2 + (j + 0.5 - fy) ** 2 <= fr * fr: heat[j][i] += 1
         n = len(recs)
+        np_, wm = load_water(name)
+        water = None
+        if wm is not None:
+            trans = [(x0 / extent, y0 / extent, R / extent, x1 / extent, y1 / extent, r / extent)
+                     for rec in recs for (x0, y0, R), (x1, y1, r) in zip(rec["whites"], rec["whites"][1:])]
+            water = fit_water(np_, wm, trans)
         mx = max(max(row) for row in heat) / n if n else 0
         raw = bytes(int(round(v / n / mx * 255)) if mx else 0 for row in heat for v in row)
         ph_out = []
@@ -214,6 +269,7 @@ def build_stats(records):
                                 "radial": radial, "angle": angle, "n": len(rho2),
                                 "rho2_mean": round(sum(rho2) / len(rho2), 3) if rho2 else None},
                       "final_zone_heatmap": {"size": HEAT, "max": round(mx, 4), "data_b64": base64.b64encode(raw).decode()},
+                      "water": water,
                       "white_center_heatmap_by_phase": {}}
     return {"version": 1, "generated": dt.date.today().isoformat(),
             "date_range": [dates[0][:10], dates[-1][:10]] if dates else [], "maps": maps,

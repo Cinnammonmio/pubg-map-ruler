@@ -30,7 +30,7 @@ if IS_WIN:
         try: ctypes.windll.user32.SetProcessDPIAware()
         except Exception: pass
 
-VERSION = "4.6.0"
+VERSION = "4.7.0"
 # อัปเดตอัตโนมัติ: ดึงจาก GitHub Releases ของ repo นี้ (ไฟล์ .exe + .sha256 สำหรับตรวจความถูกต้อง)
 UPDATE_REPO = "Cinnammonmio/pubg-map-ruler"
 UPDATE_ASSET = "PUBG_Map_Ruler.exe"
@@ -306,6 +306,10 @@ EN = {
     "วาดเส้นบิน มาร์ก และวงให้อัตโนมัติ": "Draw flight path, markers and circles automatically",
     "หาเส้นบิน หมุดมาร์กสีทีม และวงขาว/วงฟ้าในภาพที่จับ แล้ววาดเครื่องมือให้ตรงตำแหน่งบนแมพจริง (ถ้าทิศเส้นบินผิด กด R)": "Finds the flight path, team marker pins and the white/blue circles in the capture and draws the tools at the same spots on the real map (press R if the flight direction is wrong)",
     "แสดงโอกาสเป็นสีบนแมพแทนการวาดวงที่คาด ชี้เมาส์ดูเปอร์เซ็นต์": "Shade the chance on the map instead of drawing the predicted circle; hover to see the %",
+    "วงเลี่ยงน้ำ": "Circles avoid water",
+    "ตำแหน่งที่วงจะทับน้ำเยอะมีโอกาสน้อยลง (ดูน้ำจากสีภาพแมพ) ความแรงปรับตามสถิติจริงเมื่อมีข้อมูลพอ": "Positions where the circle would cover a lot of water get less weight (water is read from the map colors); the strength follows real stats once there is enough data",
+    "คิดเรื่องวงเลี่ยงน้ำแล้ว (ความแรง {0:g} จากสถิติ)": "Water avoidance applied (strength {0:g} from stats)",
+    "คิดเรื่องวงเลี่ยงน้ำแล้ว (ความแรง {0:g} ค่าตั้งต้น)": "Water avoidance applied (default strength {0:g})",
 }
 
 
@@ -631,6 +635,40 @@ except ImportError:
     ImageFilter = None
 
 MATCH_PPK = 128  # ภาพแมพขาวดำย่อสำหรับเทียบ: 128 พิกเซลต่อ กม. (Erangel 1024×1024)
+
+
+WATER_GAMMA = 2.0  # ความแรงที่วงเลี่ยงน้ำ (ค่าตั้งต้น) — สถิติจริง (zone_stats.json "water.gamma") ใช้แทนเมื่อมีข้อมูลพอ
+
+
+def water_cache_path(name):
+    return os.path.join(THUMB_DIR, f"{name}_water.png")
+
+
+def make_water_mask(im, size=512):
+    """ภาพแมพ (PIL RGB) -> mask น้ำ size×size (255 = น้ำ) จากสี: ทะเล/แม่น้ำสีน้ำเงินเข้ม, น้ำตื้นสีฟ้าอมเขียว, ทะเลลึกเกือบดำ
+    (tools/water/*.png ใน repo สร้างด้วยฟังก์ชันนี้ ใช้คู่กับ tools/collect_zones.py)"""
+    im = im.convert("RGB")
+    while im.width >= size * 4: im = im.reduce(2)
+    im = im.resize((size, size), Image.LANCZOS)
+    hsv = np.asarray(im.convert("HSV")).astype(np.float32)
+    h, s, v = hsv[..., 0] * 360 / 255, hsv[..., 1], hsv[..., 2]
+    w = (((h >= 165) & (h <= 235) & (s >= 80) & (v >= 15))
+         | ((h >= 150) & (h <= 200) & (s >= 45) & (v >= 90))
+         | ((v <= 22) & (h >= 150) & (h <= 240) & (s >= 60)))
+    return Image.fromarray((w * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(7))
+
+
+_DISK = None
+
+
+def land_fraction(water_at, xs, ys, r):
+    """สัดส่วนพื้นดินของวงกลมรัศมี r ที่จุดกลาง (xs, ys) — ตัวอย่าง 32 จุดในวงแบบดอกทานตะวัน"""
+    global _DISK
+    if _DISK is None:
+        i = np.arange(32) + 0.5; ang = i * math.pi * (3 - math.sqrt(5))
+        _DISK = (np.sqrt(i / 32) * np.cos(ang), np.sqrt(i / 32) * np.sin(ang))
+    wx = xs[:, None] + r * _DISK[0][None, :]; wy = ys[:, None] + r * _DISK[1][None, :]
+    return 1.0 - water_at(wx, wy).mean(axis=1)
 
 
 def match_cache_path(name):
@@ -1069,8 +1107,9 @@ def detect_overlays(cap, view, grid=None, mpp=None, phase_radii_m=None):
     return out
 
 
-def zone_predict(cur, radii, shift=None, toward=None, n=8000, seed=11):
+def zone_predict(cur, radii, shift=None, toward=None, n=8000, seed=11, water_at=None, gamma=0.0):
     """วงที่คาดว่าจะเป็นแต่ละเฟส = ค่ากลางของตำแหน่งจุดกลางที่เป็นไปได้ (Monte Carlo ตามสถิติ หรือสุ่มสม่ำเสมอ)
+    water_at(xs, ys) -> 1 = น้ำ/นอกแมพ: ถ่วงน้ำหนักแต่ละตำแหน่งด้วย (สัดส่วนพื้นดิน)^gamma (วงเลี่ยงน้ำ)
     คืน (รายการ (cx, cy, r), จุดกลางที่สุ่มได้ของเฟสถัดไป (xs, ys) ไว้คิดโอกาส)"""
     cx, cy, R = cur[:3]
     if np is None:
@@ -1088,6 +1127,10 @@ def zone_predict(cur, radii, shift=None, toward=None, n=8000, seed=11):
         else:
             th = rng.random(n) * 2 * np.pi
         xs = xs + a * rho * np.cos(th); ys = ys + a * rho * np.sin(th); Rc = r
+        if water_at is not None and gamma > 0:  # สุ่มใหม่ตามน้ำหนัก -> ตำแหน่งที่ทับน้ำเยอะเหลือน้อยลง
+            w = np.power(np.clip(land_fraction(water_at, xs, ys, r), 1e-3, 1.0), gamma)
+            if w.sum() > 0:
+                idx = rng.choice(n, n, p=w / w.sum()); xs, ys = xs[idx], ys[idx]
         if first is None: first = (xs.copy(), ys.copy())
         out.append((float(xs.mean()), float(ys.mean()), float(r)))
     return out, first
@@ -1160,12 +1203,12 @@ class App:
         self.target = None  # จุดโดด (Ctrl+คลิกขวา) แยกจากจุดวัดระยะ
         self.zones, self.zone_pts = [], []  # วงโซนที่วาด (cx, cy, r[, เฟส]) สูงสุด 2 วง / จุดที่กำลังคลิก
         self.marks = []  # หมุดมาร์กที่เจอในภาพจับ (x, y, สี)
-        self.plane_auto = False; self._zpred = None
+        self.plane_auto = False; self._zpred = None; self._water = {}
         self.cfg.setdefault("zone_ratio", 0.6)
         self.zone_ratio_var = tk.StringVar(value=f"{self.cfg['zone_ratio']:g}")
         self.zone_ratio_var.trace_add("write", lambda *a: self._on_zone_ratio())
         for key, v in (("zone_ahead", 1), ("zone_heatmap", False), ("zone_alpha", 0.5), ("zone_use_stats", True),
-                       ("zone_phase", 3), ("auto_tools", True),
+                       ("zone_phase", 3), ("auto_tools", True), ("zone_water", True),
                        ("zone_final_heat", False)):
             self.cfg.setdefault(key, v)
         self._zheat = None  # (key, P, bbox, ภาพ RGBA, ชนิด)
@@ -1679,13 +1722,58 @@ class App:
     def set_zone_phase(self, ph):
         self.cfg["zone_phase"] = ph; self.save(); self.draw_preview(); self.draw_hud()
 
+    def water_mask(self, name=None):
+        """mask น้ำของแมพ (bool, จาก maps/_thumbs/<Map>_water.png ที่ start_thumbs สร้าง) หรือ None"""
+        name = name or self.map_name
+        if name not in self._water:
+            m = None
+            try:
+                if np is not None and os.path.exists(water_cache_path(name)):
+                    m = np.asarray(Image.open(water_cache_path(name)).convert("L")) > 127
+            except Exception:
+                m = None
+            self._water[name] = m
+        return self._water[name]
+
+    def water_fn(self):
+        """ฟังก์ชัน (xs, ys) พิกเซลภาพที่แสดง -> 1 ถ้าเป็นน้ำหรืออยู่นอกแมพ (None ถ้าไม่รู้ตำแหน่งบนแมพ)"""
+        wm = self.water_mask()
+        if wm is None: return None
+        ov = self.overlay
+        if self.source in ("full", "blank"):
+            ax, bx, ay, by = 1 / self.W, 0.0, 1 / self.H, 0.0
+        elif ov and self.img is ov["img"]:
+            ext = self.km() * 1000.0
+            ax, bx, ay, by = ov["mpp"] / ext, ov["ox"] / ext, ov["mpp"] / ext, ov["oy"] / ext
+        else:
+            return None
+        n = wm.shape[0]
+
+        def f(xs, ys):
+            ix = np.floor((xs * ax + bx) * n).astype(np.int64); iy = np.floor((ys * ay + by) * n).astype(np.int64)
+            ok = (ix >= 0) & (ix < n) & (iy >= 0) & (iy < n)
+            out = np.ones(ix.shape, np.float32)
+            out[ok] = wm[iy[ok], ix[ok]]
+            return out
+        return f
+
+    def water_gamma(self):
+        """ความแรงที่วงเลี่ยงน้ำ: จากสถิติ (ถ้ามีข้อมูลพอ) ไม่งั้นค่าตั้งต้น -> (gamma, จากสถิติไหม)"""
+        ms = self.zone_stats_map()
+        wd = (ms or {}).get("water") or {}
+        if wd.get("gamma") is not None and wd.get("n", 0) >= 100: return float(wd["gamma"]), True
+        return WATER_GAMMA, False
+
     def zone_pred(self, zc):
         """วงที่คาด (เก็บผลไว้ จนกว่าวง/ค่าตั้งจะเปลี่ยน)"""
         tw = tuple(round(v, 1) for v in zc["toward"]) if zc["toward"] else None
+        wf = self.water_fn() if self.cfg.get("zone_water", True) else None
+        gamma = zc["water_gamma"] = self.water_gamma()[0] if wf else 0.0
         key = (tuple(round(v, 2) for v in zc["cur"][:3]), tuple(round(r, 2) for r in zc["radii"]),
-               json.dumps(zc["shift"], sort_keys=True) if zc["shift"] else None, tw)
+               json.dumps(zc["shift"], sort_keys=True) if zc["shift"] else None, tw, self.map_name, self.source,
+               id(self.img), gamma)
         if not self._zpred or self._zpred[0] != key:
-            self._zpred = (key,) + zone_predict(zc["cur"], zc["radii"], zc["shift"], zc["toward"])
+            self._zpred = (key,) + zone_predict(zc["cur"], zc["radii"], zc["shift"], zc["toward"], water_at=wf, gamma=gamma)
         return self._zpred[1], self._zpred[2]
 
     def overlay_ready(self):
@@ -1988,8 +2076,9 @@ class App:
         if last:  # ตามสถิติ วงนี้คือวงสุดท้าย ต่อไปหดเป็นจุด -> ไม่ทำนายวงถัดไป
             return {"cur": cur, "prev": prev if measured else None, "ratio": 0.0, "measured": measured, "rn": 0.0,
                     "a": R, "radii": [], "src": "final", "phase": phase, "last": True, "shift": None, "toward": None,
-                    "matches": ms.get("matches") if ms else 0, "analytic": False, "pred": [], "samples": None}
-        if src != "stats":
+                    "matches": ms.get("matches") if ms else 0, "analytic": False, "pred": [], "samples": None,
+                    "water_gamma": 0.0}
+        if not radii:  # ไม่มีตารางขนาดเฟส -> ใช้อัตราย่อ (วัดจาก 2 วง หรือค่าตั้งต้น)
             ratio = R / prev[2] if measured else float(self.cfg.get("zone_ratio", 0.6))
             ratio = min(max(ratio, 0.1), 0.95)
             radii = [R * ratio ** (j + 1) for j in range(ahead)]
@@ -2458,6 +2547,10 @@ class App:
                 lines.append((T("ขนาดวงและทิศที่วงชอบขยับ จากสถิติ {0} แมตช์").format(zc["matches"]), MUTED))
             elif zc["src"] in ("stats", "table"):
                 lines.append((T("ขนาดวงจากข้อมูลจริง · ตำแหน่งสุ่ม (ยังไม่มีสถิติแมพนี้)"), MUTED))
+            if zc.get("water_gamma") and zc["radii"]:
+                g_, from_stats = self.water_gamma()
+                lines.append(((T("คิดเรื่องวงเลี่ยงน้ำแล้ว (ความแรง {0:g} จากสถิติ)") if from_stats
+                               else T("คิดเรื่องวงเลี่ยงน้ำแล้ว (ความแรง {0:g} ค่าตั้งต้น)")).format(round(g_, 1)), MUTED))
             elif zc["measured"]:
                 lines.append((T("วงถัดไป ~{0} (ย่อ ×{1:.2f} วัดจาก 2 วง)").format(L(zc["rn"]), zc["ratio"]), MUTED))
             elif zc["src"] == "default":
@@ -2776,6 +2869,9 @@ class App:
         self.lbl_z_alpha.pack(side="right")
         self.slider_z = Slider(rh, lambda: self.cfg["zone_alpha"], self.set_zone_alpha, k, CARD, int(160 * k))
         self.slider_z.pack(side="right", padx=(int(8 * k), int(6 * k)))
+        self._swrow(boxz, T("วงเลี่ยงน้ำ"),
+                    T("ตำแหน่งที่วงจะทับน้ำเยอะมีโอกาสน้อยลง (ดูน้ำจากสีภาพแมพ) ความแรงปรับตามสถิติจริงเมื่อมีข้อมูลพอ"),
+                    lambda: self.cfg["zone_water"], lambda v: (self.cfg.__setitem__("zone_water", bool(v)), self.save(), self.update()))
         self._swrow(boxz, T("ใช้สถิติวงจากแมตช์จริง"),
                     T("ขนาดวงแต่ละเฟสและทิศที่วงชอบขยับ จากแมตช์จริงย้อนหลัง (PUBG API) โหลดอัตโนมัติเมื่อมีไฟล์ใหม่"),
                     lambda: self.cfg["zone_use_stats"], lambda v: (self.cfg.__setitem__("zone_use_stats", bool(v)), self.save(),
@@ -3024,18 +3120,20 @@ class App:
         for name, _ in MAPS:
             src = self.map_file(name)
             if not src: continue
-            tp, gp = os.path.join(THUMB_DIR, name + ".jpg"), match_cache_path(name)
+            tp, gp, wp = os.path.join(THUMB_DIR, name + ".jpg"), match_cache_path(name), water_cache_path(name)
             old = lambda f: not os.path.exists(f) or os.path.getmtime(f) < os.path.getmtime(src)
-            nt, ng = old(tp), np is not None and old(gp)
-            if nt or ng: todo.append((name, src, tp, gp, nt, ng))
+            nt, ng, nw = old(tp), np is not None and old(gp), np is not None and old(wp)
+            if nt or ng or nw: todo.append((name, src, tp, gp, wp, nt, ng, nw))
         if not todo: return
 
         def work():
             os.makedirs(THUMB_DIR, exist_ok=True)
-            for name, src, tp, gp, nt, ng in todo:
+            for name, src, tp, gp, wp, nt, ng, nw in todo:
                 try:
                     im = Image.open(src).convert("RGB")
                     if ng: make_match_image(im, KM[name]).save(gp)  # สำหรับเทียบหาแมพจากภาพจับจอ
+                    if nw:  # mask น้ำ สำหรับวงเลี่ยงน้ำ
+                        make_water_mask(im).save(wp); self.q.put(("water", name))
                     if nt:
                         while max(im.size) >= 1024: im = im.reduce(2)
                         im.thumbnail((256, 256), Image.LANCZOS); im.save(tp, quality=90)
@@ -3347,6 +3445,8 @@ class App:
                 elif kind == "dlend":
                     self._dl = None; self.draw_hud(); self.refresh_dl_label(); self.start_thumbs()
                     if val: self.flash(val)
+                elif kind == "water":
+                    self._water.pop(val, None); self._zpred = None; self.render()
                 elif kind == "thumb":
                     self.thumb_src.pop(val, None)
                     for key in [kk for kk in self._card_imgs if kk[0] == val]: del self._card_imgs[key]

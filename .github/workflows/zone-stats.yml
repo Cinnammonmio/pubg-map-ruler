@@ -30,6 +30,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Install numpy + Pillow (วัดว่าวงเลี่ยงน้ำแรงแค่ไหน)
+        run: python -m pip install --quiet numpy pillow
+
       - name: Check API key
         id: key
         env:

@@ -31,7 +31,7 @@ if IS_WIN:
         try: ctypes.windll.user32.SetProcessDPIAware()
         except Exception: pass
 
-VERSION = "5.1.0"
+VERSION = "5.1.1"
 # อัปเดตอัตโนมัติ: ดึงจาก GitHub Releases ของ repo นี้ (ไฟล์ .exe + .sha256 สำหรับตรวจความถูกต้อง)
 UPDATE_REPO = "Cinnammonmio/pubg-map-ruler"
 UPDATE_ASSET = "PUBG_Map_Ruler.exe"
@@ -340,6 +340,7 @@ EN = {
     "กำลังสแกนภาพจากเกม…": "Scanning the game image…",
     "สแกนแล้วหาตำแหน่งบนแมพไม่เจอ — จับใหม่ตอนเปิดแมพในเกมให้เห็นเส้นกริดชัดๆ · ปุ่ม \"← ภาพจับจอ\" = ดูภาพที่จับได้": "Scanned, but couldn't find the position on the map — capture again with the in-game map showing clear grid lines · \"← Capture\" button = view the captured image",
     "สแกนภาพแล้ว · {0}": "Scanned · {0}",
+    "เส้นบิน (ทิศไม่แน่ใจ — กด {0} ถ้าผิด)": "flight path (direction unsure — press {0} if wrong)",
 }
 
 
@@ -1051,38 +1052,83 @@ def _ring_check(mask, valid, cx, cy, r):
     return n_in == 0 or inner / n_in < 0.3
 
 
-def _arrow_dir(bright, valid, a, b, k):
-    """หาหัวลูกศร (สามเหลี่ยมขาวทึบ) ตามแนวเส้นบินทั้งเส้น -> +1 ถ้าชี้ไปทาง a->b, -1 ถ้าชี้ b->a, 0 ถ้าไม่แน่ใจ"""
+def _center_runs(m, hw, minw, k):
+    """แถบตามแนวเส้น (แถว = ระยะตามเส้น, คอลัมน์ = ระยะตั้งฉาก) -> ช่วงแถวติดกันที่มีก้อนพิกเซลต่อเนื่องคร่อมกลางเส้น
+    กว้าง >= minw -> [(แถวแรก, แถวสุดท้าย+1, ความกว้างแต่ละแถว)]"""
+    n = m.shape[0]; w = np.zeros(n, np.float32); cen = np.zeros(n, np.float32)
+    for cc in range(hw - 2, hw + 3):  # เส้นที่หาได้อาจเยื้องจากกลางสัญลักษณ์ 1–2 px
+        on = m[:, cc]
+        left = np.cumprod(m[:, cc::-1], axis=1).sum(1); right = np.cumprod(m[:, cc:], axis=1).sum(1)
+        ww = np.where(on, left + right - 1, 0).astype(np.float32)
+        better = ww > w
+        w[better] = ww[better]; cen[better] = (cc + (right - left) / 2.0 - hw)[better]
+    good = (w >= minw) & (np.abs(cen) <= 3 * k) & (w < m.shape[1])  # กว้างเต็มแถบ = พื้นสว่างทั้งแถบ ไม่ใช่สัญลักษณ์
+    runs, i = [], 0
+    while i < n:
+        if not good[i]: i += 1; continue
+        j = i
+        while j + 1 < n and good[j + 1]: j += 1
+        runs.append((i, j + 1, w[i:j + 1]))
+        i = j + 1
+    return runs
+
+
+def _flight_dir_votes(g, sat, valid, a, b, k):
+    """หลักฐานทิศเส้นบินจากสัญลักษณ์บนเส้น -> ({+1: คะแนน a->b, -1: คะแนน b->a}, รายละเอียด)
+    - หัวลูกศร (ปลายทาง): สามเหลี่ยมขาวทึบ ฐานกว้าง ~19 px ยาว ~18 px ที่ 1440p — ดูจากความกว้างที่แคบลงเรื่อยๆ ไปทางปลายแหลม
+    - จุดเริ่ม (ต้นทาง): วงกลมทึบสีเทา ~14 px มีเส้นบินต่อออกไปด้านเดียว"""
     (ax, ay), (bx, by) = a, b
     L = math.hypot(bx - ax, by - ay)
-    if L < 1: return 0
+    votes, info = {1: 0.0, -1: 0.0}, []
+    if L < 1: return votes, info
     ux, uy = (bx - ax) / L, (by - ay) / L; nx, ny = -uy, ux
-    H, W = bright.shape
-    ln, hw = 18 * k, 10 * k  # ขนาดหัวลูกศรที่ 1440p
-    ins = [(t * ln, q * hw * (1 - t)) for t in np.linspace(0.05, 0.85, 7) for q in np.linspace(-0.8, 0.8, 7)]
-    outs = [(t * ln, sgn * (hw * (1 - t) + d * k)) for t in np.linspace(0, 0.9, 7) for sgn in (-1, 1) for d in (4, 7)]
-    outs += [(ln + d * k, q * hw * 0.6) for d in (4, 7) for q in (-1, 0, 1)] + [(-d * k, q * hw * 1.4) for d in (4, 7) for q in (-1, 0, 1)]
-    ins, outs = np.array(ins), np.array(outs)
+    H, W = g.shape
+    hw = int(round(16 * k))
+    ts = np.arange(-0.15 * L, 1.15 * L, 1.0); ss = np.arange(-hw, hw + 1)
+    X = ax + ts[:, None] * ux + ss[None] * nx; Y = ay + ts[:, None] * uy + ss[None] * ny
+    xi, yi = np.rint(X).astype(int), np.rint(Y).astype(int)
+    ok = (xi >= 0) & (xi < W) & (yi >= 0) & (yi < H)
+    xi, yi = xi.clip(0, W - 1), yi.clip(0, H - 1)
+    G, SA, V = g[yi, xi], sat[yi, xi], valid[yi, xi] & ok
+    # หัวลูกศร
+    for i0, i1, w in _center_runs((G > 200) & (SA < 50) & V, hw, 5 * k, k):
+        n = i1 - i0
+        if not (7 * k <= n <= 34 * k) or not (10 * k <= w.max() <= 30 * k): continue
+        tt = np.arange(n, dtype=np.float32)
+        if w.std() < 1e-3: continue
+        r = float(np.corrcoef(tt, w)[0, 1]); slope = float(np.polyfit(tt, w, 1)[0])
+        head, tail = float(w[:2].mean()), float(w[-2:].mean())
+        if abs(r) < 0.85 or not (0.45 <= abs(slope) <= 2.4) or max(head, tail) < 2.0 * min(head, tail): continue
+        d = 1 if slope < 0 else -1  # แคบลงตามแนว a->b = ปลายแหลมอยู่ทาง b = บินไปทาง b
+        votes[d] += abs(r); info.append(("arrow", round(float(ts[i0]), 1), d, round(abs(r), 2)))
+    # จุดเริ่มสีเทา
+    grey = (SA < 30) & (G > 95) & (G < 215) & V
+    for i0, i1, w in _center_runs(grey, hw, 9 * k, k):
+        n = i1 - i0; wm = float(w.max())
+        if not (7 * k <= n <= 19 * k) or not (10 * k <= wm <= 20 * k): continue
+        pk = int(np.argmax(w))
+        if not (0.15 * n <= pk <= 0.85 * n) or max(w[0], w[-1]) > 0.9 * wm: continue  # กลม: กว้างสุดตรงกลาง
+        if abs(float(w[:n // 2].mean()) - float(w[n - n // 2:].mean())) > 0.25 * wm: continue
+        c = grey[:, hw - int(2 * k):hw + int(2 * k) + 1].any(axis=1)  # มีเส้นบินต่อออกไปฝั่งไหน
+        gap, span = int(3 * k), int(24 * k)
+        fwd = c[i1 + gap:i1 + gap + span]; back = c[max(0, i0 - gap - span):max(0, i0 - gap)]
+        f_on = float(fwd.mean()) if len(fwd) else 0.0; b_on = float(back.mean()) if len(back) else 0.0
+        td = float(ts[(i0 + i1) // 2])
+        if f_on >= 0.6 and b_on <= 0.25: d, sc = 1, 0.8
+        elif b_on >= 0.6 and f_on <= 0.25: d, sc = -1, 0.8
+        elif td < 0.15 * L: d, sc = 1, 0.4  # ไม่เห็นเส้นต่อชัดๆ: ดูว่าอยู่ปลายไหน
+        elif td > 0.85 * L: d, sc = -1, 0.4
+        else: continue
+        votes[d] += sc; info.append(("dot", round(td, 1), d, sc))
+    return votes, info
 
-    def sample(px, py):
-        ix, iy = np.rint(px).astype(int), np.rint(py).astype(int)
-        ok = (ix >= 0) & (ix < W) & (iy >= 0) & (iy < H)
-        v = np.zeros(ix.shape, bool); v[ok] = bright[iy[ok], ix[ok]] & valid[iy[ok], ix[ok]]
-        return v, ok
 
-    best = {1: 0.0, -1: 0.0}
-    ts = np.arange(-0.2 * L, 1.2 * L, 2.0)
-    for sgn in (1, -1):
-        vx, vy = ux * sgn, uy * sgn  # ทิศที่ลูกศรชี้
-        bx_ = ax + ts[:, None] * ux; by_ = ay + ts[:, None] * uy  # ฐานลูกศรเลื่อนไปตามเส้น
-        pin = (bx_ + ins[None, :, 0] * vx + ins[None, :, 1] * nx, by_ + ins[None, :, 0] * vy + ins[None, :, 1] * ny)
-        pout = (bx_ + outs[None, :, 0] * vx + outs[None, :, 1] * nx, by_ + outs[None, :, 0] * vy + outs[None, :, 1] * ny)
-        vin, okin = sample(*pin); vout, okout = sample(*pout)
-        sc = vin.mean(axis=1) - vout.mean(axis=1)
-        sc[okin.mean(axis=1) < 0.9] = 0
-        best[sgn] = float(sc.max())
-    if max(best.values()) < 0.45 or abs(best[1] - best[-1]) < 0.2: return 0
-    return 1 if best[1] > best[-1] else -1
+def _arrow_dir(g, sat, valid, a, b, k):
+    """ทิศเส้นบิน: +1 = บินจาก a ไป b, -1 = จาก b ไป a, 0 = ไม่แน่ใจ (หลักฐานน้อยหรือขัดกัน)"""
+    v, _ = _flight_dir_votes(g, sat, valid, a, b, k)
+    hi, lo = max(v.values()), min(v.values())
+    if hi < 0.5 or lo > 0.5 * hi: return 0
+    return 1 if v[1] > v[-1] else -1
 
 
 def _refine_circle(mask, valid, cx, cy, r, span=5):
@@ -1169,7 +1215,7 @@ def detect_overlays(cap, view, grid=None, mpp=None, phase_radii_m=None, want_mar
     # 1) เส้นบิน (+ ทิศจากหัวลูกศรที่ปลายเส้น)
     ln = _find_line(lw, (x0, y0, x1, y1))
     if ln:
-        d = _arrow_dir((g > 200) & (sat < 50), valid, ln[0], ln[1], H / 1440)
+        d = _arrow_dir(g, sat, valid, ln[0], ln[1], H / 1440)
         out["plane"] = (ln[1], ln[0]) if d < 0 else ln
         out["plane_dir"] = d
         (ax, ay), (bx, by) = ln; L = math.hypot(bx - ax, by - ay)
@@ -1664,6 +1710,7 @@ class App:
         self._wmove = self._wresize = None; self._move_click = 0.0
         self._auto_fit = True  # พอดีจอเองเมื่อย่อ/ขยายหน้าต่าง จนกว่าผู้ใช้จะซูม/เลื่อนเอง
         self._rid = self._hq_id = None; self._fast = False
+        self._tiles = {}; self._map_cov = None; self._fill_id = None; self._settle_id = None; self._zh_on = False; self._map_lim = 1.0
         self._hits = []; self._hover = None; self._flash = None; self._max_geom = None
         self._mouse = None  # ตำแหน่งเมาส์บน canvas (ใช้วาดเส้นบินตัวอย่าง)
         self._restore_frameless = False; self._tb_bottom = 60
@@ -1908,6 +1955,7 @@ class App:
             if mods and self.do_mouse("+".join(mods + ["MouseL"]), e):  # เช่นตั้งจุดโดดเป็น Shift+คลิกซ้าย
                 return
             self._drag = (e.x, e.y, False); self._last = (e.x, e.y)
+            if self._settle_id: self.root.after_cancel(self._settle_id); self._settle_id = None
 
     def on_mouse_btn(self, e):
         if self.hit(e.x, e.y): return
@@ -1940,7 +1988,9 @@ class App:
             self.tx += dx; self.ty += dy
             self.cv.move("map", dx, dy); self.cv.move("world", dx, dy)  # เลื่อนภาพเดิมทันที แล้วค่อยวาดใหม่
             self._mouse = (e.x, e.y); self.draw_preview()
-            self.request_render(fast=True, delay=40)
+            # ไม่วาดทั้งจอใหม่ระหว่างลาก (ช้า ทำให้กระตุก) — วาดเพิ่มเฉพาะส่วนที่เพิ่งโผล่เข้ามา
+            if self._fill_id: self.root.after_cancel(self._fill_id); self._fill_id = None
+            self._drag_fill()
 
     def on_up(self, e):
         if self._wmove or self._wresize:
@@ -1951,9 +2001,72 @@ class App:
         if self._drag:
             if not self._drag[2]:
                 self.click((e.x - self.tx) / self.s, (e.y - self.ty) / self.s)
-            else:
-                self.render()
+            else:  # วาดทั้งจอให้คมเมื่อปล่อยเมาส์แล้วครู่หนึ่ง (ลากต่อทันทีจะไม่สะดุด)
+                if self._settle_id: self.root.after_cancel(self._settle_id)
+                self._settle_id = self.root.after(300, self._settle)
         self._drag = None
+
+    def _settle(self):
+        self._settle_id = None
+        if not self._drag: self.render()
+
+    def _drag_fill(self):
+        """ระหว่างลาก: วาดแมพเพิ่มเป็นแผ่นเล็กๆ เฉพาะส่วนที่เพิ่งโผล่ (+ล่วงหน้ารอบจอครึ่งแผ่น) ไว้ใต้ภาพเดิม"""
+        self._fill_id = None
+        if self.img is None or not Image or not getattr(self, "_pyr", None): return
+        cov = self._map_cov or (0, 0, 0, 0)  # ก่อนลาก แมพอาจอยู่นอกจอทั้งหมด
+        c = self.cv; cw, ch = c.winfo_width(), c.winfo_height()
+        s, tx, ty = self.s, self.tx, self.ty
+        T_ = max(128, int(256 * self.k)); pre = T_ // 2
+        MW, MH = self.W * s, self.H * s
+        ex0, ey0, ex1, ey1 = max(0.0, -tx - pre), max(0.0, -ty - pre), min(MW, cw - tx + pre), min(MH, ch - ty + pre)
+        if ex1 <= ex0 or ey1 <= ey0: return
+        todo = []
+        for j in range(int(ey0 // T_), int(math.ceil(ey1 / T_))):
+            for i in range(int(ex0 // T_), int(math.ceil(ex1 / T_))):
+                if (i, j) in self._tiles: continue
+                b = (i * T_, j * T_, min((i + 1) * T_, MW), min((j + 1) * T_, MH))
+                if b[2] - b[0] < 1 or b[3] - b[1] < 1 or (cov[0] <= b[0] and cov[1] <= b[1] and b[2] <= cov[2] and b[3] <= cov[3]):
+                    self._tiles[(i, j)] = None; continue  # ภาพเดิมครอบอยู่แล้ว
+                b = self._uncovered(b, cov)  # วาดเฉพาะส่วนที่ภาพเดิมไม่ครอบ (ทับกันน้อย = จอวาดเร็วขึ้น)
+                vis = b[0] < cw - tx and b[2] > -tx and b[1] < ch - ty and b[3] > -ty
+                todo.append((not vis, (i, j), b))
+        todo.sort(key=lambda t: t[0])  # ส่วนที่เห็นบนจอก่อน
+        t0 = time.perf_counter()
+        for later, key, b in todo:
+            if later and time.perf_counter() - t0 > 0.012:  # ส่วนนอกจอทยอยวาด ไม่ให้ค้าง
+                self._fill_id = self.root.after(10, self._drag_fill); return
+            try:
+                self._tiles[key] = self._make_tile(*b)
+            except Exception:
+                log_error(*sys.exc_info()); self._tiles[key] = None
+
+    @staticmethod
+    def _uncovered(b, cov):
+        """ส่วนของแผ่น b ที่ภาพเดิม (cov) ไม่ได้ครอบ ถ้าเป็นสี่เหลี่ยมเดียว (ซ้อนเข้าไป 1 px กันรอยต่อ) ไม่งั้นทั้งแผ่น"""
+        x0, y0, x1, y1 = b; c0, c1, c2, c3 = cov
+        if x1 <= c0 or x0 >= c2 or y1 <= c1 or y0 >= c3: return b
+        if c1 <= y0 and c3 >= y1:
+            if c0 <= x0: return (max(x0, c2 - 1), y0, x1, y1)
+            if c2 >= x1: return (x0, y0, min(x1, c0 + 1), y1)
+        if c0 <= x0 and c2 >= x1:
+            if c1 <= y0: return (x0, max(y0, c3 - 1), x1, y1)
+            if c3 >= y1: return (x0, y0, x1, min(y1, c1 + 1))
+        return b
+
+    def _make_tile(self, bx0, by0, bx1, by1):
+        s = self.s; dw, dh = max(1, round(bx1 - bx0)), max(1, round(by1 - by0))
+        mx0, my0 = bx0 / s, by0 / s
+        lvl = 0
+        while lvl + 1 < len(self._pyr) and s * (2 ** (lvl + 1)) <= self._map_lim: lvl += 1
+        f = 2 ** lvl; src = self._pyr[lvl]
+        box = (mx0 / f, my0 / f, min(src.width, bx1 / s / f), min(src.height, by1 / s / f))
+        region = src.resize((dw, dh), Image.NEAREST if s * f > 4 else Image.BILINEAR, box=box)
+        self._compose(region, mx0, my0, self._map_lim > 1)
+        ph = ImageTk.PhotoImage(region)
+        it = self.cv.create_image(bx0 + self.tx, by0 + self.ty, image=ph, anchor="nw", tags="map")
+        self.cv.tag_lower(it)  # ใต้ภาพเดิม (รอยต่อไม่ทับของที่คมกว่า)
+        return ph
 
     def on_motion(self, e):
         h = self.hit(e.x, e.y)
@@ -2085,11 +2198,18 @@ class App:
                     r["overlays"] = detect_overlays(im, view, g, mpp, radii_by_map.get(m["map"] if m else cur_map))
             except Exception:
                 log_error(*sys.exc_info()); r = None
-            try:  # เก็บภาพจับล่าสุด + ผลสแกน ไว้ข้างโปรแกรม (ใช้ปรับการตรวจให้ตรงกับเกมจริง)
-                im.save(os.path.join(BASE, "last_capture.jpg"), quality=92)
-                with open(os.path.join(BASE, "last_capture.json"), "w", encoding="utf-8") as f:
+            try:  # เก็บภาพจับ + ผลสแกน 8 ครั้งล่าสุดไว้ในโฟลเดอร์ captures ข้างโปรแกรม (ใช้ปรับการตรวจให้ตรงกับเกมจริง)
+                cdir = os.path.join(BASE, "captures"); os.makedirs(cdir, exist_ok=True)
+                stem = os.path.join(cdir, time.strftime("scan_%Y%m%d_%H%M%S"))
+                im.save(stem + ".jpg", quality=92)
+                with open(stem + ".json", "w", encoding="utf-8") as f:
                     json.dump({k: (r or {}).get(k) for k in ("match", "grid", "scores", "view", "overlays")}, f,
                               default=float, ensure_ascii=False, indent=1)
+                old = sorted(n for n in os.listdir(cdir) if n.startswith("scan_") and n.endswith(".jpg"))[:-8]
+                for n in old:
+                    for ext_ in (".jpg", ".json"):
+                        try: os.remove(os.path.join(cdir, n[:-4] + ext_))
+                        except OSError: pass
             except Exception:
                 pass
             self.q.put(("an", (token, im, r)))
@@ -2143,7 +2263,8 @@ class App:
         ov = r.get("overlays") or {}
         got = []
         plane = [tom(q) for q in ov["plane"]] if ov.get("plane") else []
-        if plane: got.append(T("เส้นบิน"))
+        if plane:
+            got.append(T("เส้นบิน") if ov.get("plane_dir") else T("เส้นบิน (ทิศไม่แน่ใจ — กด {0} ถ้าผิด)").format(self.kname("plane_flip")))
         marks = [tom((x, y)) + (c,) for x, y, c in ov.get("marks", [])]
         target = None
         if marks:
@@ -2988,7 +3109,8 @@ class App:
             self._fast = False
             if self._rid: self.root.after_cancel(self._rid); self._rid = None
             if self._hq_id: self.root.after_cancel(self._hq_id); self._hq_id = None
-        self.cv.delete("all")
+        if self._fill_id: self.root.after_cancel(self._fill_id); self._fill_id = None
+        self.cv.delete("all"); self._tiles = {}; self._map_cov = None
         self._draw_map(fast)
         self._draw_world()
         self.draw_preview()
@@ -3005,6 +3127,7 @@ class App:
             return
         if self.img is not None:
             limit = 2.0 if fast else 1.0  # ตอนกำลังซูม/ลาก ใช้ภาพย่อที่เล็กกว่า (ขยายไม่เกิน 2 เท่า) เพื่อความเร็ว
+            self._map_lim = limit
             lvl = 0
             while lvl + 1 < len(self._pyr) and s * (2 ** (lvl + 1)) <= limit: lvl += 1
             f = 2 ** lvl; src = self._pyr[lvl]
@@ -3019,18 +3142,24 @@ class App:
             mx0, my0 = x0, y0
             dw, dh = max(1, round((x1 - x0) * s)), max(1, round((y1 - y0) * s))
             region = Image.new("RGB", (dw, dh), BLANK)
-        if self.overlay_on and self.overlay_here():
-            self._draw_overlay(region, mx0, my0, fast)
-        if self.ensure_zheat(self.zone_calc()):
-            self._draw_zheat(region, mx0, my0, fast)
-        self._draw_bluezone(region, mx0, my0)
-        if self.grid and self.mpp:
-            self._draw_grid(region, mx0, my0)
+        self._zh_on = bool(self.ensure_zheat(self.zone_calc()))
+        self._compose(region, mx0, my0, fast)
         if self._photo is not None and (self._photo.width(), self._photo.height()) == (dw, dh):
             self._photo.paste(region)
         else:
             self._photo = ImageTk.PhotoImage(region)
         c.create_image(mx0 * s + tx, my0 * s + ty, image=self._photo, anchor="nw", tags="map")
+        if self.img is not None: self._map_cov = (mx0 * s, my0 * s, mx0 * s + dw, my0 * s + dh)  # ส่วนที่วาดแล้ว (เทียบมุมแมพ)
+
+    def _compose(self, region, mx0, my0, fast):
+        """ของที่ผสมลงในภาพแมพ: ภาพจับ, heatmap, บลูโซน, กริด (ใช้ทั้งตอนวาดทั้งจอและแผ่นเล็กตอนลาก)"""
+        if self.overlay_on and self.overlay_here():
+            self._draw_overlay(region, mx0, my0, fast)
+        if self._zh_on:
+            self._draw_zheat(region, mx0, my0, fast)
+        self._draw_bluezone(region, mx0, my0)
+        if self.grid and self.mpp:
+            self._draw_grid(region, mx0, my0)
 
     def _draw_grid(self, region, mx0, my0):
         """กริดแบบโปร่งแสง ผสมลงในภาพ (สีขาวจางๆ ไม่ตัดกับสีแมพ)"""
